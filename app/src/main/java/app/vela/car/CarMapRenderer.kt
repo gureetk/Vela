@@ -74,7 +74,14 @@ class CarMapRenderer(
     private val http: okhttp3.OkHttpClient? = null,
     // The phone's road-name dictionary, for the pill's Latin names (DriveNames).
     private val voice: app.vela.core.voice.VoiceGuide? = null,
+    // The instrument cluster's map ([ClusterSession]): the map, the route, the coming turn's label
+    // and the road's name. The main screen has the speed, the limit, the road ahead bar and the
+    // lights and cameras.
+    internal val cluster: Boolean = false,
 ) : SurfaceCallback {
+
+    // This map in the engine's process-wide holds, which the main screen's map takes too.
+    private val holdName = if (cluster) "cluster" else "car"
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private var collectJob: Job? = null
@@ -754,15 +761,18 @@ class CarMapRenderer(
                 // main thread and lands by the next fix; this collector never waits on it.
                 // Read in a free drive too ([signMoving]), so the sign shows beside the car's lists
                 // while the car moves.
-                speedLimitKmh = if ((navigating() || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) // hidden: no lookup either
+                speedLimitKmh = if (!cluster && (navigating() || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) // hidden: no lookup either
                     CarRoadLimit.at(here)
                 else null
                 // The route's lights, signs and cameras: the phone controller's through CarBridge, or
                 // loaded here once a second for a drive no phone controller serves (ensureCarCorridor).
                 val drive = navSession.state.value
                 val driveRoute = drive.route
-                if (drive.navigating && driveRoute != null) ensureCarCorridor(driveRoute)
-                else if (carCorridorActiveKey != null || barPoly != null) clearCarCorridor()
+                // The cluster's map draws none of them.
+                if (!cluster) {
+                    if (drive.navigating && driveRoute != null) ensureCarCorridor(driveRoute)
+                    else if (carCorridorActiveKey != null || barPoly != null) clearCarCorridor()
+                }
                 // The arrow's heading (the ticker eases toward this, so it never snap-rotates):
                 //  1. Moving with a TRUSTWORTHY GPS course (trustCourse above) → the actual travel
                 //     direction (what the phone nav uses; correct even when off-route), or with no
@@ -1310,7 +1320,7 @@ class CarMapRenderer(
     private fun holdEngineOnline(on: Boolean) {
         if (on == forcedOnline) return
         forcedOnline = on
-        app.vela.offline.EngineOnline.hold("car", on)
+        app.vela.offline.EngineOnline.hold(holdName, on)
     }
 
     /**
@@ -1324,13 +1334,13 @@ class CarMapRenderer(
     private fun holdFor(snapshots: Boolean) {
         val cacheSnaps = fromCache && snapshots
         holdEngineOnline(fromFiles || cacheSnaps)
-        app.vela.offline.LocalBasemapTiles.cacheOnly = cacheSnaps
+        app.vela.offline.LocalBasemapTiles.holdCacheOnly(holdName, cacheSnaps)
     }
 
     /** No surface or no session: the engine's network hold and the answers for the cache go. */
     private fun releaseHolds() {
         holdEngineOnline(false)
-        app.vela.offline.LocalBasemapTiles.cacheOnly = false
+        app.vela.offline.LocalBasemapTiles.holdCacheOnly(holdName, false)
     }
 
     /** A snapshot of the cached map failed: tried again shortly, and after
@@ -1978,9 +1988,10 @@ class CarMapRenderer(
             if (!state.navigating) resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
             drawRouteBarIfOn(canvas, state)
             runCatching { drawPuck(canvas, proj, camUsed, tiltUsed, here) }
+            runCatching { drawTurnLabel(canvas, proj, state) }
             // The speed badge on the drive screen, the map-only landing and in a free drive, unless
             // Settings > Navigation "Show speed and speed limit" is off (issue #625).
-            if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
+            if (!cluster && (state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
             if (state.navigating) runCatching { drawRoadName(canvas) }
             runCatching { drawAttribution(canvas) }
         } finally {
@@ -2000,7 +2011,8 @@ class CarMapRenderer(
         if (!state.navigating) resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
         drawRouteBarIfOn(canvas, state)
         runCatching { drawPuck(canvas, proj, cam.bearing, cam.tilt, here) }
-        if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
+        runCatching { drawTurnLabel(canvas, proj, state) }
+        if (!cluster && (state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
         if (state.navigating) runCatching { drawRoadName(canvas) }
         runCatching { drawAttribution(canvas) }
     }
@@ -2109,7 +2121,7 @@ class CarMapRenderer(
 
     /** The plate cameras along the drive's route, from the bundled set, with Flock on. */
     private fun flockMarks(): List<LatLng> {
-        if (!app.vela.ui.Flock.on.value) return emptyList()
+        if (cluster || !app.vela.ui.Flock.on.value) return emptyList()
         val route = navSession.state.value.route
         val key = System.identityHashCode(route)
         if (key != flockRouteKey) {
@@ -2505,6 +2517,43 @@ class CarMapRenderer(
         badgeUnit.color = ink
     }
 
+    private val turnLabelFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(ROUTE_BLUE) }
+    private val turnLabelEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 1.5f }
+    private val turnLabelText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
+    private var turnGlyph: android.graphics.Bitmap? = null
+    private var turnGlyphKey: Pair<app.vela.core.model.ManeuverType, Int>? = null
+
+    /** The cluster's label at the coming turn ([CarTurnLabel]), in the route's blue. The main screen
+     *  has the turn card. */
+    private fun drawTurnLabel(canvas: Canvas, proj: CarProjector, state: NavSession.State) {
+        if (!cluster) return
+        val latin = app.vela.ui.nav.DriveNames.dict(voice?.roadNameLatin.orEmpty(), state.route)
+        val label = CarTurnLabel.of(state, speedMps) { app.vela.ui.nav.DriveNames.text(it, latin) } ?: return
+        val at = project(proj, label.at) ?: return
+        val vis = safeArea()
+        val k = scale()
+        val pad = 14f * k
+        val icon = (30f * k).roundToInt().coerceAtLeast(1)
+        turnLabelText.textSize = 24f * k
+        val nameRoom = vis.width() / 2f - 2f * pad - icon
+        val text = android.text.TextUtils.ellipsize(label.text, turnLabelText, nameRoom, android.text.TextUtils.TruncateAt.END).toString()
+        val textW = if (text.isEmpty()) 0f else turnLabelText.measureText(text) + pad / 2f
+        val w = 2f * pad + icon + textW
+        val h = 42f * k
+        val area = floatArrayOf(vis.left.toFloat(), vis.top.toFloat(), vis.right.toFloat(), vis.bottom.toFloat())
+        val puckAt = if (puckDrawn) floatArrayOf(puckBox.left, puckBox.top, puckBox.right, puckBox.bottom) else null
+        val (left, top) = CarTurnLabel.place(at.x, at.y, w, h, 12f * k, area, puckAt) ?: return
+        val key = label.type to icon
+        val glyph = turnGlyph?.takeIf { turnGlyphKey == key }
+            ?: app.vela.service.NavGlyphs.bitmap(label.type, icon, Color.TRANSPARENT).also { turnGlyph = it; turnGlyphKey = key }
+        val box = RectF(left, top, left + w, top + h)
+        canvas.drawRoundRect(box, h / 2f, h / 2f, turnLabelFill)
+        canvas.drawRoundRect(box, h / 2f, h / 2f, turnLabelEdge)
+        canvas.drawBitmap(glyph, left + pad, box.centerY() - icon / 2f, dayBitmapPaint)
+        val fm = turnLabelText.fontMetrics
+        canvas.drawText(text, left + pad + icon + pad / 2f, box.centerY() - (fm.ascent + fm.descent) / 2f, turnLabelText)
+    }
+
     private val roadPill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val roadPillEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
     private val roadText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
@@ -2533,7 +2582,8 @@ class CarMapRenderer(
         val imperial = app.vela.ui.Units.imperial.value
         val limit = speedLimitKmh?.let { (if (imperial) it / 1.609344 else it).roundToInt() }?.takeIf { it > 0 }
         val upcoming = app.vela.ui.SpeedDisplay.on.value && upcomingShown(limit, imperial) != null
-        val reserve = (227f + if (upcoming) UPCOMING_W else 0f) * glanceScale()
+        // The cluster's map has no speed corner.
+        val reserve = if (cluster) 27f * k else (227f + if (upcoming) UPCOMING_W else 0f) * glanceScale()
         val room = vis.width() - 2f * reserve - 2f * padX
         if (room < 60f * k) return
         val minX = vis.left + 27f * k
@@ -2638,7 +2688,7 @@ class CarMapRenderer(
      * in its corridor layer ([CarLiveLayers]).
      */
     internal fun platesInView(view: () -> CarViewBox?): List<LatLng> {
-        if (!app.vela.ui.Flock.on.value || zoom < CORRIDOR_MIN_ZOOM || !app.vela.data.FlockCameras.isLoaded) return emptyList()
+        if (cluster || !app.vela.ui.Flock.on.value || zoom < CORRIDOR_MIN_ZOOM || !app.vela.data.FlockCameras.isLoaded) return emptyList()
         val v = view() ?: center?.let { c ->
             // No ground at a corner (a tilted view's horizon): a box around the center as wide as
             // the screen's longer side, either way.
@@ -2714,7 +2764,7 @@ class CarMapRenderer(
      *  this line, else those the car loaded itself ([ensureCarCorridor]). */
     private fun corridorControls(route: Route?): List<app.vela.core.data.TrafficControl> {
         val poly = route?.polyline ?: return emptyList()
-        if (poly.size < 2) return emptyList()
+        if (cluster || poly.size < 2) return emptyList()
         return app.vela.car.CarBridge.matchRouteData(app.vela.car.CarBridge.controls.value, poly)
             ?: carControls.takeIf { carControlsDoneKey == corridorKeyOf(route) }
             ?: emptyList()
@@ -2724,7 +2774,7 @@ class CarMapRenderer(
      *  recorded-trip replay. */
     private fun corridorCams(route: Route?): List<LatLng> {
         val poly = route?.polyline ?: return emptyList()
-        if (poly.size < 2 || !app.vela.ui.SpeedCams.on.value || !app.vela.car.CarBridge.liveCorridorAllowed) return emptyList()
+        if (cluster || poly.size < 2 || !app.vela.ui.SpeedCams.on.value || !app.vela.car.CarBridge.liveCorridorAllowed) return emptyList()
         return app.vela.car.CarBridge.matchRouteData(app.vela.car.CarBridge.speedCameras.value, poly)
             ?: carSpeedCameras.takeIf { carCamsDoneKey == corridorKeyOf(route) }
             ?: emptyList()
@@ -2997,7 +3047,7 @@ class CarMapRenderer(
     /** The road-ahead bar during a drive, with "Road ahead bar" and its car switch on, out of the
      *  overview: on the snapshots and over the live map alike. */
     private fun drawRouteBarIfOn(canvas: Canvas, state: NavSession.State) {
-        if (!state.navigating || overview || !app.vela.ui.RouteBarPref.carOn.value) return
+        if (cluster || !state.navigating || overview || !app.vela.ui.RouteBarPref.carOn.value) return
         runCatching { drawRouteBar(canvas) }
     }
 

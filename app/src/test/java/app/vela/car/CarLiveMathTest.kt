@@ -104,6 +104,11 @@ class CarLiveMathTest {
         assertEquals(60, CarLiveMath.capFor(60f, Double.NaN))
     }
 
+    @Test fun `the cluster's map runs at half a 60 Hz display's rate`() {
+        assertEquals(30, CarLiveMath.capFor(60f, CarLiveMath.CLUSTER_FPS))
+        assertEquals(30, CarLiveMath.capFor(30f, CarLiveMath.CLUSTER_FPS))
+    }
+
     @Test fun `the piece holds while the cut is on it and moves on near its end`() {
         val total = 5_000.0
         val first = CarLiveMath.pieceStart(100.0, Double.NaN, total)

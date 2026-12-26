@@ -186,6 +186,9 @@ internal object CarLiveMath {
         return minOf(display, Math.round(tuned).toInt().coerceIn(FRAME_CAP_MIN, 60))
     }
 
+    /** The cluster map's frame cap (dial `carClusterFps`). */
+    const val CLUSTER_FPS = 30.0
+
     /** The least frame cap the dial can set. */
     const val FRAME_CAP_MIN = 15
 

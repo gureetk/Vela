@@ -63,7 +63,7 @@ class VelaCarAppService : CarAppService() {
     // place list) crashed Vela the moment it was picked in the car: "PlaceListNavigationTemplate
     // is not allowed for session with display type 1" (issue #179, 2026-10-06).
     override fun onCreateSession(sessionInfo: androidx.car.app.SessionInfo): Session =
-        if (sessionInfo.displayType == androidx.car.app.SessionInfo.DISPLAY_TYPE_CLUSTER) ClusterSession()
+        if (sessionInfo.displayType == androidx.car.app.SessionInfo.DISPLAY_TYPE_CLUSTER) ClusterSession(locationProvider, navSession, basemapStore, voiceGuide)
         else onCreateSession()
 
     override fun onCreateSession(): Session {
@@ -85,21 +85,4 @@ class VelaCarAppService : CarAppService() {
         CarDeps(navSession, locationProvider, mapDataSource, recentPlaces, savedPlaces, shortcuts, voiceGuide, offlinePois, offlineAddresses, http, basemapStore, piperSynth, placesStore),
         )
     }
-}
-
-/** The instrument cluster's session: one bare navigation template. The turn, distance and arrival
- *  shown there come from the trip data the main session publishes through NavigationManager; this
- *  screen only has to exist and be of the one kind the cluster allows. */
-private class ClusterSession : Session() {
-    override fun onCreateScreen(intent: android.content.Intent): androidx.car.app.Screen =
-        object : androidx.car.app.Screen(carContext) {
-            override fun onGetTemplate(): androidx.car.app.model.Template =
-                androidx.car.app.navigation.model.NavigationTemplate.Builder()
-                    .setActionStrip(
-                        androidx.car.app.model.ActionStrip.Builder()
-                            .addAction(androidx.car.app.model.Action.APP_ICON)
-                            .build(),
-                    )
-                    .build()
-        }
 }

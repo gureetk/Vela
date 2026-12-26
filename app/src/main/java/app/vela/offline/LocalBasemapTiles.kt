@@ -113,6 +113,17 @@ object LocalBasemapTiles : Interceptor {
      * request fails every later snapshot of that style.
      */
     @Volatile var cacheOnly = false
+        private set
+
+    private val cacheOnlyHolders = HashSet<String>()
+
+    /** [owner] needs [cacheOnly], or no longer does: the car's main map and the cluster's each say
+     *  so for themselves, and it is set while either does. */
+    @Synchronized
+    fun holdCacheOnly(owner: String, on: Boolean) {
+        if (on) cacheOnlyHolders += owner else cacheOnlyHolders -= owner
+        cacheOnly = cacheOnlyHolders.isNotEmpty()
+    }
 
     @Volatile var emptied = 0L
         private set

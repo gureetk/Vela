@@ -72,6 +72,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         const val HOT_FPS = 30
         private const val TAG = "VelaCar"
         private const val DISPLAY_NAME = "vela-car-map"
+        private const val CLUSTER_DISPLAY_NAME = "vela-cluster-map"
         private const val PROBE_RETRY_MS = 500L
         /** Presentations Android may dismiss in a session before the live map gives up. */
         private const val DISMISSALS_MAX = 3
@@ -308,14 +309,17 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         main.postDelayed(retryProbe, PROBE_RETRY_MS)
     }
 
-    /** The frame cap for [vd]: its rate, held to the dial `carFrameCap` (read at each new surface). */
+    /** The frame cap for [vd]: its rate, held to the dial `carFrameCap`, and the
+     *  cluster's to `carClusterFps` as well (read at each new surface). */
     private fun readCap(vd: VirtualDisplay) {
         cap = CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carFrameCap", 0.0))
+        // The second map of the two, seen past the wheel: held lower, so the main screen's keeps its rate.
+        if (r.cluster) cap = minOf(cap, CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carClusterFps", CarLiveMath.CLUSTER_FPS)))
     }
 
     private fun create(s: Surface) {
         val dm = carContext.getSystemService(DisplayManager::class.java) ?: error("no display manager")
-        val vd = dm.createVirtualDisplay(DISPLAY_NAME, w, h, dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+        val vd = dm.createVirtualDisplay(if (r.cluster) CLUSTER_DISPLAY_NAME else DISPLAY_NAME, w, h, dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
             ?: error("no virtual display")
         display = vd
         target = s
@@ -326,7 +330,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         memory = app.vela.ui.MemoryPressure.register { level ->
             if (app.vela.ui.MemoryPressure.isSevere(level)) runCatching { mapView?.onLowMemory() }
         }
-        Log.i(TAG, "live car map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
+        Log.i(TAG, "live ${if (r.cluster) "cluster" else "car"} map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
         buildPresentation(vd)
     }
 

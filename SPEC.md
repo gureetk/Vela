@@ -11665,7 +11665,8 @@ car does not gray Vela out while in gear.
   `VelaRoot`'s prompt chain.
 - A car with an instrument cluster opens a second session (`DISPLAY_TYPE_CLUSTER`). It gets
   `ClusterSession`, one bare `NavigationTemplate`, because that display rejects the place-list
-  template. Its content comes from `updateTrip()`.
+  template. The turn and the arrival come from the main session's `updateTrip()`. Vela draws the map
+  under them (The cluster's map, below) while the dial `carClusterMap` (11.5) is on.
 - Each session's `CarContext`, the cluster's too, is built on a virtual display named
   `CarAppService` that the car app library makes when the host creates the session: no surface,
   the host's screen size in dp at its dpi, so the context's resources measure the car's screen.
@@ -11673,7 +11674,8 @@ car does not gray Vela out while in gear.
   included, never did, and each connection left one display until Vela's process ended
   (`CarSessionDisplayTest`). A host that disconnects and a host that dies both unbind, which ends
   the session. While a session is up Vela owns that display and, while the live map draws, the
-  live map's `vela-car-map` (below). It owns none once the session ends.
+  live map's `vela-car-map`, and the cluster's `vela-cluster-map` (below). It owns none once the
+  sessions end.
 - `VelaCarSession` runs its own AOSP location feed into the shared `NavSession` (GPS fixes at 50
   m accuracy or better, or the simulated position), so navigation runs with the phone UI closed.
   Its fixes go through the same position filter as the phone's (`GuidanceFix`, one
@@ -12038,6 +12040,27 @@ The map:
   the map two ways, chosen at each new surface by the `carLiveMap` dial (11.5, default 1): the
   live map (`CarLiveMap`) or snapshots. Both take the same camera (`cameraFor`, a `CarCam`) and
   paint the overlays with the same canvas code through a `CarProjector`.
+- The cluster's map: `ClusterSession` has a `CarMapRenderer` of its own with `cluster` set, so its
+  surface, size and camera are apart from the main screen's. It starts with the cluster's screen and
+  stops with its session.
+  - It draws the map, the route with its traffic and turn arrows, the destination, the car's arrow,
+    the road pill and the map credit. It draws no speed badge, limit sign, road ahead bar, lights,
+    stop signs or cameras, and looks none of them up. The road pill keeps 27 px at scale 1 clear at
+    each side, with no speed corner to clear.
+  - The coming turn has a label at its place on the map (`CarTurnLabel`): the turn's glyph and the
+    road it enters, white on the route's blue. It shows from `TurnCard.laneShowM` before the turn,
+    while the turn is in the visible area and the turn card leads with it. Off the route, away from a
+    GPX track, with a stop before the turn, or for a step that is no turn (depart, arrive,
+    continue, straight), there is none. It sits up and to the right of the turn, to the left where
+    the right has no room, and above the car's arrow; where it cannot clear the arrow it is left out.
+  - The camera follows the car, tilted and heading-up, with or without a route. The display takes no
+    touch.
+  - It reads the shared `NavSession` and the location feed. It feeds no fixes to the engine, speaks
+    nothing and sends no trip.
+  - Its live map is held to `carClusterFps` (11.5, 30) and to `carFrameCap`, whichever is lower.
+  - The holds the maps take in the process (`EngineOnline`, `LocalBasemapTiles.holdCacheOnly`) are
+    by owner, `car` and `cluster`, so one map's end leaves the other's in place.
+  - A surface that stays stuck shows no reload screen, which is a template the cluster rejects.
 - The live map is a MapLibre `MapView` in a `Presentation` on a `VirtualDisplay`
   (`VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY`) made on the host's surface at its size and dpi. It
   renders on its own GL thread at the display's rate. Its pixel ratio is 1, as the snapshots', so
@@ -12862,6 +12885,8 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `camTurnTau` | 0.35 | 0.1 to 3, else the default | adb-only | `VelaMapView.kt` | seconds the drive camera takes to swing through a turn; read once per drive |
 | `carCachedStreets` | 1 | switch | remote+adb | `CarMapRenderer.kt` | offline away from the downloaded regions at street zoom, the car map keeps its streamed source for MapLibre's tile cache, as the phone does under `offlineCachedStreets`, which must be on too (7.2, Basemap, offline; 7.5 rule 7); 0 draws the world file there at every zoom |
 | `carCheck` | unset | 1 to 5, else none | adb-only | `CarReadiness.kt` | stands in a phone state for the Android Auto readiness check: 1 not recorded, 2 ready, 3 sandboxed Play, 4 no Play, 5 no Android Auto (10.6) |
+| `carClusterFps` | 30 | 0, or 15 to 60 | remote+adb | `CarLiveMap.kt` | the cluster map's frame cap, frames a second (10.6, The map); 0 takes the display's rate. `carFrameCap` holds it too. Read at each new cluster surface |
+| `carClusterMap` | 1 | switch | remote+adb | `ClusterSession.kt` | a car's instrument cluster gets Vela's map (10.6, The map); 0 gives it the bare template. Read when the cluster's session starts |
 | `carDriveAlerts` | 1 | switch | remote+adb | `DriveAlerts.kt` | a drive on the car screen with no phone navigation controller gets the speeding and camera alerts along its route from the car's fixes (4.7, Alerts from the fixes); 0 leaves it with none |
 | `carFrameCap` | 0 | 0, or 15 to 60 | remote+adb | `CarLiveMap.kt` | the live car map's frame cap, frames a second (10.6, The map); 0 takes the car display's rate (30 to 60), and a cap below it holds the map there, for a host that sends the car fewer frames than its display reports. Read at each new car surface |
 | `carGlanceMin` | 0.6 | 0 to 1.5 | remote+adb | `CarMapRenderer.kt` | the least overlay scale for the car map's arrow and speed badge and limit sign (`CarScale.glance`, 10.6): they are drawn as on a surface of at least this over 0.6 times 160 dpi, never taking more of the screen than of an 800 by 480 screen at 160 dpi; 0.6 changes nothing at 160 dpi and above, and 0 turns the floor off |
