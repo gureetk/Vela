@@ -68,11 +68,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         const val STYLE_WAIT_MS = 20_000L
         /** Frames with nothing moving before the frame loop stops. */
         const val IDLE_FRAMES = 3
-        /** The map's frame cap while the phone is hot (the phone's [app.vela.ui.map.HeatCap]). */
-        const val HOT_FPS = 30
         private const val TAG = "VelaCar"
-        private const val DISPLAY_NAME = "vela-car-map"
-        private const val CLUSTER_DISPLAY_NAME = "vela-cluster-map"
         private const val PROBE_RETRY_MS = 500L
         /** Presentations Android may dismiss in a session before the live map gives up. */
         private const val DISMISSALS_MAX = 3
@@ -121,7 +117,9 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private var lastStepNs = 0L
     private var idleFrames = 0
     private var cap = 60
-    private var capSet = -1
+    // The cap in force: [cap], or lower on a hot phone. MapLibre's own is [mapFps].
+    private var pace = 60
+    private var mapFps = -1
     private var shown: CarCam? = null
     private var glideFrom: CarCam? = null
     private var glideAt = 0L
@@ -302,8 +300,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         pending = s
         if (!stuckAsked && now - probeFailedAt >= CarMapRenderer.STUCK_SURFACE_MS) {
             stuckAsked = true
-            Log.w(TAG, "car surface stuck; rebuilding it")
-            runCatching { r.onSurfaceStuck?.invoke() }
+            r.surfaceStuck()
         }
         main.removeCallbacks(retryProbe)
         main.postDelayed(retryProbe, PROBE_RETRY_MS)
@@ -313,13 +310,12 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
      *  cluster's to `carClusterFps` as well (read at each new surface). */
     private fun readCap(vd: VirtualDisplay) {
         cap = CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carFrameCap", 0.0))
-        // The second map of the two, seen past the wheel: held lower, so the main screen's keeps its rate.
-        if (r.cluster) cap = minOf(cap, CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carClusterFps", CarLiveMath.CLUSTER_FPS)))
+        if (r.role == CarMapRole.CLUSTER) cap = minOf(cap, CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carClusterFps", CarLiveMath.CLUSTER_FPS)))
     }
 
     private fun create(s: Surface) {
         val dm = carContext.getSystemService(DisplayManager::class.java) ?: error("no display manager")
-        val vd = dm.createVirtualDisplay(if (r.cluster) CLUSTER_DISPLAY_NAME else DISPLAY_NAME, w, h, dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+        val vd = dm.createVirtualDisplay("vela-${r.role.id}-map", w, h, dpi, s, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
             ?: error("no virtual display")
         display = vd
         target = s
@@ -330,7 +326,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         memory = app.vela.ui.MemoryPressure.register { level ->
             if (app.vela.ui.MemoryPressure.isSevere(level)) runCatching { mapView?.onLowMemory() }
         }
-        Log.i(TAG, "live ${if (r.cluster) "cluster" else "car"} map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
+        Log.i(TAG, "live ${r.role.id} map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
         buildPresentation(vd)
     }
 
@@ -522,9 +518,11 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     }
 
     private fun applyCap() {
-        val want = if (app.vela.ui.map.HeatCap.hot.value) minOf(cap, HOT_FPS) else cap
-        if (want == capSet) return
-        if (runCatching { mapView?.setMaximumFps(want) }.isSuccess) capSet = want
+        pace = if (app.vela.ui.map.HeatCap.hot.value) minOf(cap, r.role.hotFps) else cap
+        // MapLibre sleeps its cap out on the render thread, and the main thread waits on that thread.
+        // The cluster's low cap is the frame loop's alone, or it would hold up the main screen's map.
+        if (r.role == CarMapRole.CLUSTER || pace == mapFps) return
+        if (runCatching { mapView?.setMaximumFps(pace) }.isSuccess) mapFps = pace
     }
 
     // ---- The frame loop ----
@@ -534,7 +532,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private fun onFrame(frameNs: Long) {
         looping = false
         if (released || !running) return
-        if (!CarLiveMath.frameDue(frameNs, lastStepNs, capSet.takeIf { it > 0 } ?: cap)) {
+        if (!CarLiveMath.frameDue(frameNs, lastStepNs, pace)) {
             looping = true
             choreographer.postFrameCallback(frame)
             return
@@ -569,7 +567,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
             m.moveCamera(CameraUpdateFactory.newCameraPosition(cam.toPosition()))
             shown = cam
             busy = true
-            // Bubbles and pins move with the map; with neither, only the arrow's pose counts.
+            // With nothing on the overlay that moves with the map, only the arrow's pose counts.
             if (r.liveOverlayFollowsCamera()) overlayDirty = true
             loopMoves++
         }
@@ -619,7 +617,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         if (fpsLastFrame != 0L) fpsWorst = maxOf(fpsWorst, now - fpsLastFrame)
         fpsLastFrame = now
         if (now - fpsSince >= 1_000L) {
-            Log.d(TAG, "live map ${fpsFrames * 1000L / (now - fpsSince)} fps ($fpsFrames frames, worst gap $fpsWorst ms, MapLibre ${"%.0f".format(java.util.Locale.US, libFps)}, cap $capSet)")
+            Log.d(TAG, "live map ${fpsFrames * 1000L / (now - fpsSince)} fps ($fpsFrames frames, worst gap $fpsWorst ms, MapLibre ${"%.0f".format(java.util.Locale.US, libFps)}, cap $pace)")
             fpsSince = now; fpsFrames = 0; fpsWorst = 0L
         }
     }

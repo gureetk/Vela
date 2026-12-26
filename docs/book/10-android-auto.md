@@ -652,9 +652,10 @@ session's place list is not allowed on that display and crashes the app there.
 Under the template Vela draws a second map with its own renderer and camera: the map, the route with
 its traffic and turn arrows, the car's arrow, the road pill and the credit, tilted and heading-up,
 with or without a route. The coming turn has a small label at its place on the map, with its arrow
-and the road it enters (`CarTurnLabel`), from the distance the turn card shows its lanes at. The
-speed, the limit and the road ahead bar stay on the main screen. The cluster's map is held to 30 frames a second (dial `carClusterFps`), because both maps draw on the
-phone at once. The dial `carClusterMap` turns it off.
+and the road it enters (`TurnLabel`), from the distance the turn card shows its lanes at. The speed,
+the limit and the road ahead bar stay on the main screen. Both maps draw on the phone at once, so the
+cluster's is held to 30 frames a second (dial `carClusterFps`), and to 15 while the phone is hot. The
+dial `carClusterMap` turns it off.
 
 `ManeuverMapper` turns Vela's maneuvers into car maneuvers:
 

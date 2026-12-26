@@ -51,6 +51,8 @@ class VelaCarAppService : CarAppService() {
     @Inject lateinit var regionCatalog: app.vela.offline.RegionCatalog
     @Inject lateinit var maxspeedStore: app.vela.offline.MaxspeedOverlayStore
 
+    private val routeLine = CarRouteLine()
+
     // Allow ANY Android Auto / AAOS host to connect. Vela is sideloaded (never on Play) and must
     // "just work" on whatever head unit / DHU a user plugs into — the
     // standard release allowlist (hosts_allowlist_sample) rejects hosts it doesn't recognize, which
@@ -63,7 +65,7 @@ class VelaCarAppService : CarAppService() {
     // place list) crashed Vela the moment it was picked in the car: "PlaceListNavigationTemplate
     // is not allowed for session with display type 1" (issue #179, 2026-10-06).
     override fun onCreateSession(sessionInfo: androidx.car.app.SessionInfo): Session =
-        if (sessionInfo.displayType == androidx.car.app.SessionInfo.DISPLAY_TYPE_CLUSTER) ClusterSession(locationProvider, navSession, basemapStore, voiceGuide)
+        if (sessionInfo.displayType == androidx.car.app.SessionInfo.DISPLAY_TYPE_CLUSTER) ClusterSession(locationProvider, navSession, basemapStore, voiceGuide, routeLine)
         else onCreateSession()
 
     override fun onCreateSession(): Session {
@@ -82,7 +84,7 @@ class VelaCarAppService : CarAppService() {
         // The car's speed limit sign reads the phone badge's sources itself (CarRoadLimit).
         CarRoadLimit.bind(CarRoadLimit.Sources(routeEngine, cellStore, obfStore, regionCatalog, maxspeedStore), http)
         return VelaCarSession(
-        CarDeps(navSession, locationProvider, mapDataSource, recentPlaces, savedPlaces, shortcuts, voiceGuide, offlinePois, offlineAddresses, http, basemapStore, piperSynth, placesStore),
+        CarDeps(navSession, locationProvider, mapDataSource, recentPlaces, savedPlaces, shortcuts, voiceGuide, offlinePois, offlineAddresses, http, basemapStore, piperSynth, placesStore, routeLine),
         )
     }
 }

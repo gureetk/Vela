@@ -17,19 +17,15 @@ import app.vela.core.voice.VoiceGuide
 import app.vela.offline.BasemapTileStore
 
 /**
- * The instrument cluster's session: the driver's own map behind the wheel, with the route during a
- * drive. It has its own [CarMapRenderer], so its camera, size and surface are apart from the main
- * screen's, and it only reads the drive: [VelaCarSession] feeds [NavSession], speaks and publishes
- * the trip, from which the host draws the turn and the arrival. The host may open it with no drive,
- * and closes it when it likes.
- *
- * Off (dial `carClusterMap`), the screen is the bare template alone, with no map.
+ * The instrument cluster's session: a map of its own behind the wheel. It only reads the drive;
+ * [VelaCarSession] runs it. The dial `carClusterMap` off leaves the bare template.
  */
 internal class ClusterSession(
     private val locationProvider: LocationProvider,
     private val navSession: NavSession,
     private val basemapStore: BasemapTileStore,
     private val voice: VoiceGuide,
+    private val routeLine: CarRouteLine,
 ) : Session(), DefaultLifecycleObserver {
 
     private var renderer: CarMapRenderer? = null
@@ -41,7 +37,9 @@ internal class ClusterSession(
     override fun onCreateScreen(intent: Intent): Screen {
         if (app.vela.ui.AppTune.on("carClusterMap", true)) {
             CarLocationAccess.check(carContext)
-            renderer = CarMapRenderer(carContext, locationProvider, navSession, basemapStore, voice = voice, cluster = true).also {
+            renderer = CarMapRenderer(
+                carContext, locationProvider, navSession, basemapStore, voice = voice, role = CarMapRole.CLUSTER, routeLine = routeLine,
+            ).also {
                 // Tilted and heading-up with no route too, as the main screen's map-only landing.
                 it.setDriveScreen(true)
                 it.follow()

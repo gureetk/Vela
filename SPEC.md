@@ -12040,16 +12040,18 @@ The map:
   the map two ways, chosen at each new surface by the `carLiveMap` dial (11.5, default 1): the
   live map (`CarLiveMap`) or snapshots. Both take the same camera (`cameraFor`, a `CarCam`) and
   paint the overlays with the same canvas code through a `CarProjector`.
-- The cluster's map: `ClusterSession` has a `CarMapRenderer` of its own with `cluster` set, so its
-  surface, size and camera are apart from the main screen's. It starts with the cluster's screen and
-  stops with its session.
+- The cluster's map: `ClusterSession` has a `CarMapRenderer` of its own, so its surface, size
+  and camera are apart from the main screen's. `CarMapRole` says what each of the two maps shows.
+  It starts with the cluster's screen and stops with its session.
   - It draws the map, the route with its traffic and turn arrows, the destination, the car's arrow,
     the road pill and the map credit. It draws no speed badge, limit sign, road ahead bar, lights,
     stop signs or cameras, and looks none of them up. The road pill keeps 27 px at scale 1 clear at
     each side, with no speed corner to clear.
-  - The coming turn has a label at its place on the map (`CarTurnLabel`): the turn's glyph and the
-    road it enters, white on the route's blue. It shows from `TurnCard.laneShowM` before the turn,
-    while the turn is in the visible area and the turn card leads with it. Off the route, away from a
+  - The coming turn has a label at its place on the map (`TurnLabel`, `CarLiveMath.turnLabelAt`):
+    the turn's glyph and the road it enters, white on the route's blue. It shows from
+    `TurnCard.laneShowM` before the turn, while the turn is in the visible area and the turn card
+    leads with a step. Past a step the voice says nothing for, it is the next step's that it does
+    (`NavState.aheadStep`), at that step's own distance. Off the route, away from a
     GPX track, with a stop before the turn, or for a step that is no turn (depart, arrive,
     continue, straight), there is none. It sits up and to the right of the turn, to the left where
     the right has no room, and above the car's arrow; where it cannot clear the arrow it is left out.
@@ -12057,10 +12059,14 @@ The map:
     touch.
   - It reads the shared `NavSession` and the location feed. It feeds no fixes to the engine, speaks
     nothing and sends no trip.
-  - Its live map is held to `carClusterFps` (11.5, 30) and to `carFrameCap`, whichever is lower.
+  - Its live map is held to `carClusterFps` (11.5, 30) and to `carFrameCap`, whichever is lower, and
+    to 15 while the phone is hot. The frame loop alone holds it there: MapLibre sleeps its own cap
+    out on its render thread, which the main thread, and so the main screen's map, waits on.
+  - The two maps share the drive's drawn line (`CarRouteLine`), made once per route.
   - The holds the maps take in the process (`EngineOnline`, `LocalBasemapTiles.holdCacheOnly`) are
     by owner, `car` and `cluster`, so one map's end leaves the other's in place.
-  - A surface that stays stuck shows no reload screen, which is a template the cluster rejects.
+  - A surface that stays stuck is not rebuilt: the reload screen that does it is a template the
+    cluster rejects.
 - The live map is a MapLibre `MapView` in a `Presentation` on a `VirtualDisplay`
   (`VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY`) made on the host's surface at its size and dpi. It
   renders on its own GL thread at the display's rate. Its pixel ratio is 1, as the snapshots', so
@@ -12093,8 +12099,8 @@ The map:
   at each new display names its rate and the cap. It stops after `IDLE_FRAMES` (3) frames
   with nothing moved, set or gliding; a fix, a state change, a gesture or a new surface wakes it,
   so a parked map draws nothing. The overlay view draws again on a wake, when the arrow moves
-  0.3 px or turns 0.3 degrees on the screen, and on each camera move while the preview's bubbles or
-  result pins show.
+  0.3 px or turns 0.3 degrees on the screen, and on each camera move while the cluster's turn label,
+  the preview's bubbles or result pins show.
 - A jump of the camera (a zoom button, recenter, the overview, a preview, results, a framing
   again) glides from the camera shown to the new one over `CarLiveMath.GLIDE_MS` (350 ms,
   smoothstep), with the target still moving under it. A finger moves the camera at once. The
@@ -12147,8 +12153,8 @@ The map:
   turned and pitched with the map. The lights and stop signs are symbols sized by zoom stops from
   `controlGlyphPx` (`CarLiveMath.glyphSizeStops`) and the other furniture circles, all from z13.5.
   Style images are added at 160 dpi, which MapLibre reads as one pixel per pixel.
-- The puck, the preview's time bubbles, the result pins, the speed badge and limit sign, the road
-  pill and the credit are an overlay view over the map, drawn by the snapshot path's canvas code
+- The puck, the preview's time bubbles, the result pins, the cluster's turn label, the speed badge
+  and limit sign, the road pill and the credit are an overlay view over the map, drawn by the snapshot path's canvas code
   with the map's projection and `FrontClip`.
 - A drive hides the basemap's road numbers (`MapLayerOrder.BASEMAP_SHIELDS`) and draws the driven
   road's own along the route, the phone's rule (6.3, Vela's basemap layers: `RouteShields`, one
