@@ -18,10 +18,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Full history + tags so the release step can build a changelog from the
-          # commits since the previous release.
-          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -32,11 +28,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          # Default installs the legacy `tools` package, which drags in the
-          # Android Emulator, a large, flaky download that failed CI at the setup
-          # step ("ZipFile unknown archive"). We only build + unit-test, so
-          # platform-tools is enough; the Android Gradle Plugin fetches the
-          # platform + build-tools it needs on its own.
           packages: platform-tools
 
       - name: Check the Gradle wrapper
@@ -47,9 +38,7 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Fetch obf routing runtime jars
-        # OsmAnd's Java router + obf reader (:core's offline routing engine, GPLv3 like Vela).
-        # No Maven artifacts exist, so they live on the fixed-tag `obf-runtime` release,
-        # gitignored out of the repo - same arrangement as the TTS AAR above.
+        # The offline router, from the `obf-runtime` release: this fork's if it has one, else Vela's.
         run: |
           mkdir -p core/libs
           for f in osmand-java.jar osmand-shared-jvm.jar gnu-trove-osmand.jar kxml2-vela.jar; do
@@ -64,9 +53,6 @@ jobs:
           test "$(stat -c%s core/libs/kxml2-vela.jar)" -gt 10000
 
       - name: Fetch Cronet runtime AAR
-        # Chromium's own prebuilt Cronet for the version pinned in gradle.properties, packed as one
-        # AAR (gitignored). From the `cronet-runtime` infra release, else the upstream repo's, else
-        # packed right here from Chromium's bucket by the same script the release uses.
         run: |
           v=$(sed -n 's/^vela.cronetVersion=//p' gradle.properties)
           f="app/libs/cronet-$v.aar"
@@ -77,19 +63,30 @@ jobs:
           test "$(stat -c%s "$f")" -gt 10000000
 
       - name: Fetch TTS runtime AAR
-        # sherpa-onnx neural-TTS runtime (the Piper voices). It's a 57 MB prebuilt AAR (no Maven
-        # artifact) hosted on the fixed-tag `tts-runtime` release, gitignored out of the repo,
-        # fetch it into app/libs/ so :app can package the arm64 .so. Verify the size so a truncated
-        # download fails loud instead of producing a runtime-crashing APK.
         run: |
           mkdir -p app/libs
-          # The `tts-runtime` release only lives on the upstream repo, so a FORK's CI (github.repository
-          # = the fork) 404s. Try this repo first, then fall back to the upstream release.
           curl -fSL -o app/libs/sherpa-onnx-1.13.3.aar \
             "https://github.com/${{ github.repository }}/releases/download/tts-runtime/sherpa-onnx-1.13.3.aar" \
           || curl -fSL -o app/libs/sherpa-onnx-1.13.3.aar \
             "https://github.com/PimpinPumpkin/Vela/releases/download/tts-runtime/sherpa-onnx-1.13.3.aar"
           test "$(stat -c%s app/libs/sherpa-onnx-1.13.3.aar)" -gt 50000000
+
+      # Android installs an update only when it has the same signature. Without the secret, Gradle
+      # makes a new key for each build.
+      - name: Use the fixed test build key
+        id: key
+        env:
+          TEST_BUILD_KEY: ${{ secrets.TEST_BUILD_KEY }}
+        run: |
+          if [ -z "$TEST_BUILD_KEY" ]; then
+            echo "::notice::TEST_BUILD_KEY is not set, so this APK cannot update an installed build."
+            echo "suffix=-throwaway-key" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keystore="${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
+          mkdir -p "$(dirname "$keystore")"
+          printf '%s' "$TEST_BUILD_KEY" | base64 -d > "$keystore"
+          keytool -list -keystore "$keystore" -storepass android -alias androiddebugkey
 
       - name: Unit tests
         run: ./gradlew :core:test :app:testDebugUnitTest --no-daemon
@@ -109,6 +106,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vela-side-by-side-apk
+          name: vela-side-by-side-apk${{ steps.key.outputs.suffix }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
