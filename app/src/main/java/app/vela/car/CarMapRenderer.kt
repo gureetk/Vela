@@ -394,11 +394,12 @@ class CarMapRenderer(
      * course (#1131): the phone's [app.vela.core.location.RoadSnap] on the road lines the live map
      * has drawn ([CarLiveMap.roadsNear]), with [course] the fix's trusted course or null. Only with
      * the `roadHeading` dial on, no drive, and the map following the car with no preview or results
-     * framed. The snapshot fallback has no roads to read and keeps the course.
+     * framed. The snapshot fallback has no roads to read and keeps the course, and so does the
+     * cluster: reading them holds up the main thread, and with it the main screen's map.
      */
     private fun roadSteer(at: LatLng, speed: Double, course: Double?, nowMs: Long): Double? {
         val lm = live
-        if (lm == null || !app.vela.ui.map.RoadHeadingDials.on() || navigating() || !following || overview ||
+        if (lm == null || role == CarMapRole.CLUSTER || !app.vela.ui.map.RoadHeadingDials.on() || navigating() || !following || overview ||
             previewRoute != null || resultPins.isNotEmpty()
         ) {
             if (roadSnap.snapped || !roadSnap.roadDeg.isNaN()) { roadSnap.clear(); lm?.forgetRoads() }
@@ -734,7 +735,7 @@ class CarMapRenderer(
                 targetPuck = here
                 if (puck == null) {
                     puck = here // first fix: snap into place, don't glide in from null
-                    android.util.Log.i("VelaCar", "first fix from ${loc.provider}")
+                    android.util.Log.i(role.tag, "first fix from ${loc.provider}")
                 }
                 if (showingWorld) {
                     // Leave the placeholder world view for the street view the map normally opens at.
@@ -851,6 +852,7 @@ class CarMapRenderer(
         if (heldStill) { app.vela.core.location.Stillness.release(); heldStill = false }
         collectJob?.cancel()
         collectJob = null
+        mainHandler.removeCallbacksAndMessages(null)
         tickerJob?.cancel()
         tickerJob = null
         clearCarCorridor()
@@ -931,7 +933,7 @@ class CarMapRenderer(
      */
     internal fun liveFailed(reason: String) {
         if (live == null) return
-        android.util.Log.w("VelaCar", "live car map failed ($reason); drawing snapshots")
+        android.util.Log.w(role.tag, "live car map failed ($reason); drawing snapshots")
         liveBroken = true
         val s = surface ?: run { live?.release(); live = null; startTicker(); return }
         leaveLive(reason, SurfaceContainer(s, width, height, surfaceDpi.takeIf { it > 0 } ?: carContext.resources.displayMetrics.densityDpi))
@@ -940,7 +942,7 @@ class CarMapRenderer(
     /** Releases the live map and starts snapshots on [container] once the display's connection
      *  to the buffer queue has closed: a lock before then fails. */
     private fun leaveLive(reason: String, container: SurfaceContainer) {
-        android.util.Log.i("VelaCar", "car map: snapshots ($reason)")
+        android.util.Log.i(role.tag, "car map: snapshots ($reason)")
         live?.release()
         live = null
         surface = container.surface
@@ -1073,7 +1075,7 @@ class CarMapRenderer(
     /** [planStyle], or the look's plain URL when planning throws. The patched file counts as seen
      *  as it is now, so a plan that throws is not made again each second for it. */
     private fun planOrStream(at: LatLng?, z: Double): StylePlan = runCatching { planStyle(at, z) }.getOrElse {
-        android.util.Log.w("VelaCar", "style plan failed: ${it.javaClass.simpleName}")
+        android.util.Log.w(role.tag, "style plan failed: ${it.javaClass.simpleName}")
         val look = app.vela.ui.MapLook.style.value
         StylePlan(null, look.uri, STREAM_KEY, null, look, patchedListed(look), painted = look.painted, layerIds = emptyList())
     }
@@ -1178,7 +1180,7 @@ class CarMapRenderer(
             if (json != null) {
                 return StylePlan(json, look.uri, CACHED_KEY, null, look, listed, painted = look.painted, layerIds = layerIdsOf(json), cached = true)
             }
-            android.util.Log.w("VelaCar", "no style to draw the map cache with; drawing the downloaded files")
+            android.util.Log.w(role.tag, "no style to draw the map cache with; drawing the downloaded files")
         }
         // The plan's key stays the pick's, so a style that could not be built is not planned again
         // each time the basemap watch asks.
@@ -1196,10 +1198,10 @@ class CarMapRenderer(
             }
             if (base != null && json != null) {
                 // Which style stands under the files, for the log: never a place or a file name.
-                android.util.Log.i("VelaCar", "offline style: ${if (cached != null) "the look's patched copy" else "the bundled Liberty"}")
+                android.util.Log.i(role.tag, "offline style: ${if (cached != null) "the look's patched copy" else "the bundled Liberty"}")
                 return StylePlan(json, look.uri, pick.key, pick.file, look, listed, painted = base.painted, layerIds = layerIdsOf(json))
             }
-            android.util.Log.w("VelaCar", "no style to draw the downloaded files with; streaming")
+            android.util.Log.w(role.tag, "no style to draw the downloaded files with; streaming")
         }
         // The phone's runtime layers (the plaza and parking fills, the traffic raster) go into
         // the JSON, since the snapshotter cannot add a layer once loaded. The twins belong to the
@@ -1241,7 +1243,7 @@ class CarMapRenderer(
             plan.json == null -> "map streamed, plain style"
             else -> "map streamed"
         }
-        android.util.Log.i("VelaCar", "$how (look ${plan.look.key})")
+        android.util.Log.i(role.tag, "$how (look ${plan.look.key})")
     }
 
     private fun createSnapshotter(plan: StylePlan, w: Int, h: Int) {
@@ -1255,7 +1257,7 @@ class CarMapRenderer(
         // A new snapshotter loads a fresh style with the basemap's shields showing.
         shieldsHidden = null
         snapshotter = runCatching { QuietSnapshotter(carContext, opts) }
-            .onFailure { android.util.Log.w("VelaCar", "snapshotter failed: ${it.javaClass.simpleName}") }
+            .onFailure { android.util.Log.w(role.tag, "snapshotter failed: ${it.javaClass.simpleName}") }
             .getOrNull()?.also { s2 ->
                 // The place markers the palette points the place layers at. A JSON style has
                 // loaded by now; a style from a URL loads later and drops them, and takes them again
@@ -1305,7 +1307,7 @@ class CarMapRenderer(
     private fun holdEngineOnline(on: Boolean) {
         if (on == forcedOnline) return
         forcedOnline = on
-        app.vela.offline.EngineOnline.hold(role.id, on)
+        app.vela.offline.EngineOnline.hold(this, on)
     }
 
     /**
@@ -1319,13 +1321,13 @@ class CarMapRenderer(
     private fun holdFor(snapshots: Boolean) {
         val cacheSnaps = fromCache && snapshots
         holdEngineOnline(fromFiles || cacheSnaps)
-        app.vela.offline.LocalBasemapTiles.holdCacheOnly(role.id, cacheSnaps)
+        app.vela.offline.LocalBasemapTiles.holdCacheOnly(this, cacheSnaps)
     }
 
     /** No surface or no session: the engine's network hold and the answers for the cache go. */
     private fun releaseHolds() {
         holdEngineOnline(false)
-        app.vela.offline.LocalBasemapTiles.holdCacheOnly(role.id, false)
+        app.vela.offline.LocalBasemapTiles.holdCacheOnly(this, false)
     }
 
     /** A snapshot of the cached map failed: tried again shortly, and after
@@ -1340,7 +1342,7 @@ class CarMapRenderer(
     private fun fallBackFromCache(why: String) {
         if (cacheBroken) return
         cacheBroken = true
-        android.util.Log.w("VelaCar", "map cache does not draw ($why); drawing the downloaded files until the internet is back")
+        android.util.Log.w(role.tag, "map cache does not draw ($why); drawing the downloaded files until the internet is back")
         reloadStyle()
     }
 
@@ -1370,7 +1372,7 @@ class CarMapRenderer(
                 val look = app.vela.ui.MapLook.style.value
                 val stale = CarStyleWatch.stale(loadedLook, loadedPatched, look, patchedListed(look))
                 if (stale != null) {
-                    if (reloadStyle()) android.util.Log.i("VelaCar", "style built again: ${stale.name.lowercase(java.util.Locale.US)}")
+                    if (reloadStyle()) android.util.Log.i(role.tag, "style built again: ${stale.name.lowercase(java.util.Locale.US)}")
                     continue
                 }
                 if (basemapStore == null) continue
@@ -1382,7 +1384,7 @@ class CarMapRenderer(
                 val want = withContext(Dispatchers.IO) { runCatching { pickSource(at, z).key }.getOrNull() } ?: continue
                 if (want == loadedKey) continue
                 if (android.os.SystemClock.elapsedRealtime() - lastSwapMs < BASEMAP_SWAP_MS) continue
-                android.util.Log.i("VelaCar", when (want) {
+                android.util.Log.i(role.tag, when (want) {
                     STREAM_KEY -> "internet back: streaming the map"
                     CACHED_KEY -> "no internet: drawing the map cache of streamed tiles"
                     else -> "no internet: drawing the downloaded files"
@@ -1587,10 +1589,10 @@ class CarMapRenderer(
         val out = app.vela.ui.map.NavFraming.withTurn(speed, framed, app.vela.ui.map.NavFraming.turnFloor())
         // The live map asks every display frame: the line goes out once a second there.
         val logNow = android.os.SystemClock.elapsedRealtime()
-        val logIt = (live == null || logNow - turnLoggedMs >= 1_000L) && android.util.Log.isLoggable("VelaCar", android.util.Log.DEBUG)
+        val logIt = (live == null || logNow - turnLoggedMs >= 1_000L) && android.util.Log.isLoggable(role.tag, android.util.Log.DEBUG)
         if (logIt) turnLoggedMs = logNow
         if (logIt) android.util.Log.d(
-            "VelaCar",
+            role.tag,
             "turn frame: ground=${ground.toInt()} m up=${upPx.toInt()} below=${belowPx.toInt()} px of ${height} vis=${area.toShortString()} " +
                 "solved=${"%.2f".format(java.util.Locale.US, solved)} raw=${"%.2f".format(java.util.Locale.US, raw)} " +
                 "speedZoom=${"%.2f".format(java.util.Locale.US, speed)} out=${"%.2f".format(java.util.Locale.US, out)} tilt=${tilt.toInt()} step=${st.nav.stepIndex}",
@@ -1616,7 +1618,7 @@ class CarMapRenderer(
         val night = isNight()
         val t0 = android.os.SystemClock.elapsedRealtime()
         val base = paletteBase?.takeIf { it.of(host) }
-        if (base != null) runCatching { base.restore(host) }.onFailure { android.util.Log.w("VelaCar", "palette restore failed: $it") }
+        if (base != null) runCatching { base.restore(host) }.onFailure { android.util.Log.w(role.tag, "palette restore failed: $it") }
         else paletteBase = runCatching { app.vela.ui.map.PaletteBaseline.capture(host) }.getOrNull()
         val ok = runCatching {
             // The Vela look takes the palette; another OpenFreeMap look keeps its own, as on the phone.
@@ -1627,12 +1629,12 @@ class CarMapRenderer(
                 amoled = night && app.vela.ui.theme.AppTheme.mode.value == app.vela.ui.theme.ThemeMode.AMOLED,
             ) else app.vela.ui.map.applyLookTheme(host, dark = night)
         }
-        ok.onFailure { android.util.Log.w("VelaCar", "theme failed (dark=$night, ${styleLayerIds.size} ids): $it") }
-        ok.onSuccess { android.util.Log.i("VelaCar", "theme applied dark=$night again=${base != null} layers=${host.layers.size} in ${android.os.SystemClock.elapsedRealtime() - t0} ms") }
+        ok.onFailure { android.util.Log.w(role.tag, "theme failed (dark=$night, ${styleLayerIds.size} ids): $it") }
+        ok.onSuccess { android.util.Log.i(role.tag, "theme applied dark=$night again=${base != null} layers=${host.layers.size} in ${android.os.SystemClock.elapsedRealtime() - t0} ms") }
         // The digest of the paint the baseline covers: a day palette after a night one reads the
         // same as one on a fresh style (`setprop log.tag.VelaCar DEBUG`).
-        if (android.util.Log.isLoggable("VelaCar", android.util.Log.DEBUG)) {
-            android.util.Log.d("VelaCar", "palette digest dark=$night again=${base != null}: ${paletteBase?.let { p -> runCatching { p.digest(host) }.getOrNull() }}")
+        if (android.util.Log.isLoggable(role.tag, android.util.Log.DEBUG)) {
+            android.util.Log.d(role.tag, "palette digest dark=$night again=${base != null}: ${paletteBase?.let { p -> runCatching { p.digest(host) }.getOrNull() }}")
         }
         themed = true
         themedNight = night
@@ -1642,7 +1644,7 @@ class CarMapRenderer(
     }
 
     /** Something changed: the snapshot path takes a snapshot, the live map wakes its frame loop. */
-    private fun requestRender() {
+    internal fun requestRender() {
         live?.let { it.wake(); return }
         val snap = snapshotter
         val here = center
@@ -1677,9 +1679,9 @@ class CarMapRenderer(
                 if (ofCache) cacheWatch.drew()
                 // Frame cost per snapshot, for a tile or raster that slows the map: `setprop
                 // log.tag.VelaCar DEBUG` on the phone turns it on.
-                if (android.util.Log.isLoggable("VelaCar", android.util.Log.DEBUG)) {
+                if (android.util.Log.isLoggable(role.tag, android.util.Log.DEBUG)) {
                     android.util.Log.d(
-                        "VelaCar",
+                        role.tag,
                         "snapshot ${android.os.SystemClock.elapsedRealtime() - startedMs} ms zoom=${"%.1f".format(java.util.Locale.US, zoom)} tilt=${tilt.toInt()} yaw=${turnYaw.toInt()} traffic=${trafficShown == true} speed=${(speedMps * 3.6).toInt()} cam=${bearingUsed.toInt()} hdg=${heading.toInt()} tgt=${targetHeading.toInt()}",
                     )
                 }
@@ -1716,7 +1718,7 @@ class CarMapRenderer(
         if (why == failLogged && now - failLoggedMs < FAIL_LOG_MS) return
         failLogged = why
         failLoggedMs = now
-        android.util.Log.w("VelaCar", "snapshot failed (${if (fromFiles) "downloaded files" else if (fromCache) "map cache" else "streamed"}): $why")
+        android.util.Log.w(role.tag, "snapshot failed (${if (fromFiles) "downloaded files" else if (fromCache) "map cache" else "streamed"}): $why")
     }
 
     /** Re-aims the eased zoom: by speed whenever the view follows a moving car (a drive, or
@@ -1886,7 +1888,7 @@ class CarMapRenderer(
     /** Asks the session for a new surface, where it can get one ([onSurfaceStuck]). */
     internal fun surfaceStuck() {
         val rebuild = onSurfaceStuck
-        android.util.Log.w("VelaCar", "${role.id} surface stuck${if (rebuild != null) "; rebuilding it" else ""}")
+        android.util.Log.w(role.tag, "surface stuck${if (rebuild != null) "; rebuilding it" else ""}")
         runCatching { rebuild?.invoke() }
     }
 
@@ -1925,7 +1927,7 @@ class CarMapRenderer(
             if (!lockFailed) {
                 lockFailed = true
                 lockFailedAtMs = android.os.SystemClock.elapsedRealtime()
-                android.util.Log.w("VelaCar", "car surface would not lock: ${t.javaClass.simpleName}")
+                android.util.Log.w(role.tag, "car surface would not lock: ${t.javaClass.simpleName}")
                 // Parked, nothing else asks for a frame: try again once the surface counts as stuck.
                 mainHandler.postDelayed({ requestRender() }, STUCK_SURFACE_MS + 100)
             }
@@ -2531,13 +2533,16 @@ class CarMapRenderer(
         val k = scale()
         val pad = 14f * k
         val latin = app.vela.ui.nav.DriveNames.dict(voice?.roadNameLatin.orEmpty(), state.route)
-        val art = turnLabelArt(steps, i, k, vis.width() / 2f, latin)
+        val gap = 12f * k
+        val art = turnLabelArt(steps, i, k, vis.width() / 2f - gap, latin)
         val at = project(proj, steps[i].location) ?: return
         val w = 2f * pad + art.glyph.width + art.textW
         val h = 42f * k
-        val area = floatArrayOf(vis.left.toFloat(), vis.top.toFloat(), vis.right.toFloat(), vis.bottom.toFloat())
+        // Above the road pill's row and the credit.
+        val bottom = vis.bottom - (PILL_LEVEL + PILL_H + PILL_GAP) * k
+        val area = floatArrayOf(vis.left.toFloat(), vis.top.toFloat(), vis.right.toFloat(), bottom)
         val puckAt = if (puckDrawn) floatArrayOf(puckBox.left, puckBox.top, puckBox.right, puckBox.bottom) else null
-        val (left, top) = CarLiveMath.turnLabelAt(at.x, at.y, w, h, 12f * k, area, puckAt) ?: return
+        val (left, top) = CarLiveMath.turnLabelAt(at.x, at.y, w, h, gap, area, puckAt) ?: return
         val box = RectF(left, top, left + w, top + h)
         canvas.drawRoundRect(box, h / 2f, h / 2f, turnLabelFill)
         canvas.drawRoundRect(box, h / 2f, h / 2f, turnLabelEdge)
@@ -2554,7 +2559,7 @@ class CarMapRenderer(
         turnLabelText.textSize = 24f * k
         val road = app.vela.core.nav.TurnLabel.road(steps, i)
             ?.let { app.vela.core.util.RoadNameShort.shorten(app.vela.ui.nav.DriveNames.text(it, latin)) }.orEmpty()
-        val text = android.text.TextUtils.ellipsize(road, turnLabelText, room - 2f * pad - icon, android.text.TextUtils.TruncateAt.END).toString()
+        val text = android.text.TextUtils.ellipsize(road, turnLabelText, room - 2.5f * pad - icon, android.text.TextUtils.TruncateAt.END).toString()
         val textW = if (text.isEmpty()) 0f else turnLabelText.measureText(text) + pad / 2f
         val glyph = app.vela.service.NavGlyphs.bitmap(steps[i].type, icon, Color.TRANSPARENT)
         return TurnLabelArt(steps[i], k, room, latin, glyph, text, textW).also { turnLabel = it }

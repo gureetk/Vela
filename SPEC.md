@@ -12048,23 +12048,29 @@ The map:
     stop signs or cameras, and looks none of them up. The road pill keeps 27 px at scale 1 clear at
     each side, with no speed corner to clear.
   - The coming turn has a label at its place on the map (`TurnLabel`, `CarLiveMath.turnLabelAt`):
-    the turn's glyph and the road it enters, white on the route's blue. It shows from
+    the turn's glyph and the road it enters, for an unnamed ramp or roundabout the road it leads
+    onto, white on the route's blue. It shows from
     `TurnCard.laneShowM` before the turn, while the turn is in the visible area and the turn card
     leads with a step. Past a step the voice says nothing for, it is the next step's that it does
     (`NavState.aheadStep`), at that step's own distance. Off the route, away from a
     GPX track, with a stop before the turn, or for a step that is no turn (depart, arrive,
     continue, straight), there is none. It sits up and to the right of the turn, to the left where
-    the right has no room, and above the car's arrow; where it cannot clear the arrow it is left out.
+    the right has no room, above the road pill's row, and clear of the car's arrow, over it where
+    they would meet; where it cannot clear the arrow it is left out.
   - The camera follows the car, tilted and heading-up, with or without a route. The display takes no
     touch.
   - It reads the shared `NavSession` and the location feed. It feeds no fixes to the engine, speaks
     nothing and sends no trip.
-  - Its live map is held to `carClusterFps` (11.5, 30) and to `carFrameCap`, whichever is lower, and
+  - Its live map's camera is held to `carClusterFps` (11.5, 30) and to `carFrameCap`, whichever is lower, and
     to 15 while the phone is hot. The frame loop alone holds it there: MapLibre sleeps its own cap
-    out on its render thread, which the main thread, and so the main screen's map, waits on.
+    out on its render thread, which the main thread, and so the main screen's map, waits on. Tiles
+    and labels fading in can still draw at the display's rate.
   - The two maps share the drive's drawn line (`CarRouteLine`), made once per route.
   - The holds the maps take in the process (`EngineOnline`, `LocalBasemapTiles.holdCacheOnly`) are
-    by owner, `car` and `cluster`, so one map's end leaves the other's in place.
+    by renderer, so one map's end leaves the others' in place, a new session's before the old one
+    has ended included.
+  - A change of the drive's state and the car's day or night redraw it, with no fix needed.
+  - It logs under `VelaCluster`, with the lines the main map logs under `VelaCar`.
   - A surface that stays stuck is not rebuilt: the reload screen that does it is a template the
     cluster rejects.
 - The live map is a MapLibre `MapView` in a `Presentation` on a `VirtualDisplay`
@@ -12349,7 +12355,7 @@ The map:
   the phone is at rest (`Stillness`), is a speed of 0. The heading is kept in every view, so a
   north-up map still turns the arrow.
 - With no route and `roadHeading` on (4.7, Free-drive follow, Road heading), the trusted course
-  goes through the phone's `RoadSnap` and the heading is `RoadSnap.steer` of it and the road the
+  goes, on the main screen's map, through the phone's `RoadSnap` and the heading is `RoadSnap.steer` of it and the road the
   fix snaps onto, while the view follows the car with no preview, results or overview; the glide
   (`FollowEstimator`) runs along it too. The roads are the live map's own drawn lines
   (`CarLiveMap.roadsNear`, a `RoadSnapQuery` of its own), asked from the fix collector once a fix,
@@ -13292,7 +13298,8 @@ recomposition. Neither can be parallelized, so the rules send each less work.
   runs.
 - From thermal status `SEVERE` up, a drive draws the map at `HeatCap.HOT_NAV_MAX_FPS` (30)
   through MapLibre's `setMaximumFps` (issue #795), and goes back to the display's rate when the
-  status drops or the drive ends. A hot phone was taking 13 to 25 seconds to render a voice
+  status drops or the drive ends. The listener starts with the process (`HeatCap.watch`), so a drive
+  the car starts has it too. A hot phone was taking 13 to 25 seconds to render a voice
   line. Pixel 4a, demo drive in Davis, status forced with `cmd thermalservice override-status 3`:
   59 to 29 fps, and MapLibre's GL thread from about 58 to 30 percent of a core. The trip file
   notes the cap (`map: capped at 30 fps, phone hot`) beside the `heat:` notes.

@@ -68,7 +68,6 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         const val STYLE_WAIT_MS = 20_000L
         /** Frames with nothing moving before the frame loop stops. */
         const val IDLE_FRAMES = 3
-        private const val TAG = "VelaCar"
         private const val PROBE_RETRY_MS = 500L
         /** Presentations Android may dismiss in a session before the live map gives up. */
         private const val DISMISSALS_MAX = 3
@@ -117,7 +116,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private var lastStepNs = 0L
     private var idleFrames = 0
     private var cap = 60
-    // The cap in force: [cap], or lower on a hot phone. MapLibre's own is [mapFps].
+    // The cap in force ([heldCap]). MapLibre's own is [mapFps].
     private var pace = 60
     private var mapFps = -1
     private var shown: CarCam? = null
@@ -278,7 +277,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
             copy.unlockCanvasAndPost(c)
             true
         } catch (t: Throwable) {
-            if (probeFailedAt == 0L) Log.w(TAG, "car surface would not lock: ${t.javaClass.simpleName}")
+            if (probeFailedAt == 0L) Log.w(r.role.tag, "car surface would not lock: ${t.javaClass.simpleName}")
             false
         } finally {
             runCatching { copy.release() }
@@ -311,6 +310,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private fun readCap(vd: VirtualDisplay) {
         cap = CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carFrameCap", 0.0))
         if (r.role == CarMapRole.CLUSTER) cap = minOf(cap, CarLiveMath.capFor(vd.display.refreshRate, app.vela.ui.AppTune.value("carClusterFps", CarLiveMath.CLUSTER_FPS)))
+        pace = heldCap()
     }
 
     private fun create(s: Surface) {
@@ -326,7 +326,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         memory = app.vela.ui.MemoryPressure.register { level ->
             if (app.vela.ui.MemoryPressure.isSevere(level)) runCatching { mapView?.onLowMemory() }
         }
-        Log.i(TAG, "live ${r.role.id} map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
+        Log.i(r.role.tag, "live ${r.role.id} map on a ${w}x$h display at $dpi dpi and ${hz.toInt()} Hz, $cap fps cap")
         buildPresentation(vd)
     }
 
@@ -377,14 +377,14 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         mv.addOnDidFinishRenderingFrameListener { _, _, _ -> onRendered() }
         mv.addOnRenderErrorListener { fail("render error") }
         mv.addOnShaderCompileFailedListener { _, _, _ -> fail("shader compile failed") }
-        mv.addOnDidFailLoadingMapListener { msg -> Log.w(TAG, "live car map style failed: ${CarMapRenderer.scrubReason(msg)}") }
+        mv.addOnDidFailLoadingMapListener { msg -> Log.w(r.role.tag, "live car map style failed: ${CarMapRenderer.scrubReason(msg)}") }
         mv.getMapAsync { m -> onMap(m) }
         armWatchdog(FIRST_FRAME_MS)
     }
 
     private fun rebuildPresentation(why: String) {
         val vd = display ?: return
-        Log.i(TAG, "live car map: new presentation ($why)")
+        Log.i(r.role.tag, "live car map: new presentation ($why)")
         tearDownPresentation()
         if (target != null) buildPresentation(vd)
     }
@@ -398,6 +398,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         val p = presentation
         presentation = null
         mapView = null
+        mapFps = -1
         overlay = null
         map = null
         style = null
@@ -494,7 +495,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         covered = false
         overlayDirty = true
         layers = runCatching { CarLiveLayers(st, r).also { it.install() } }
-            .onFailure { Log.w(TAG, "live car map layers failed: $it") }.getOrNull()
+            .onFailure { Log.w(r.role.tag, "live car map layers failed: $it") }.getOrNull()
         layers?.view = {
             runCatching { map?.projection?.visibleRegion?.latLngBounds }.getOrNull()
                 ?.let { b -> doubleArrayOf(b.latitudeSouth, b.longitudeWest, b.latitudeNorth, b.longitudeEast) }
@@ -517,8 +518,11 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         }.getOrNull()
     }
 
+    /** [cap], or lower on a hot phone. */
+    private fun heldCap(): Int = if (app.vela.ui.map.HeatCap.hot.value) minOf(cap, r.role.hotFps) else cap
+
     private fun applyCap() {
-        pace = if (app.vela.ui.map.HeatCap.hot.value) minOf(cap, r.role.hotFps) else cap
+        pace = heldCap()
         // MapLibre sleeps its cap out on the render thread, and the main thread waits on that thread.
         // The cluster's low cap is the frame loop's alone, or it would hold up the main screen's map.
         if (r.role == CarMapRole.CLUSTER || pace == mapFps) return
@@ -537,10 +541,10 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
             choreographer.postFrameCallback(frame)
             return
         }
-        val dt = if (lastStepNs == 0L) 1.0 / cap else ((frameNs - lastStepNs) / 1e9).coerceIn(0.0, 0.5)
+        val dt = if (lastStepNs == 0L) 1.0 / pace else ((frameNs - lastStepNs) / 1e9).coerceIn(0.0, 0.5)
         lastStepNs = frameNs
         val now = SystemClock.elapsedRealtime()
-        var busy = runCatching { step(dt, now) }.onFailure { Log.w(TAG, "live car map frame failed: $it") }.getOrDefault(false)
+        var busy = runCatching { step(dt, now) }.onFailure { Log.w(r.role.tag, "live car map frame failed: $it") }.getOrDefault(false)
         if (glideFrom != null) busy = true
         if (busy) idleFrames = 0 else idleFrames++
         if (idleFrames < IDLE_FRAMES) {
@@ -572,7 +576,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
             loopMoves++
         }
         if (fpsLog && now - loopSince >= 1_000L) {
-            if (loopSince != 0L) Log.d(TAG, "live map loop: $loopSteps steps, $loopMoves camera moves, z=${"%.2f".format(java.util.Locale.US, cam.zoom)} tilt=${cam.tilt.toInt()} brg=${cam.bearing.toInt()}")
+            if (loopSince != 0L) Log.d(r.role.tag, "live map loop: $loopSteps steps, $loopMoves camera moves, z=${"%.2f".format(java.util.Locale.US, cam.zoom)} tilt=${cam.tilt.toInt()} brg=${cam.bearing.toInt()}")
             loopSince = now; loopSteps = 0; loopMoves = 0
         }
         val st = style
@@ -604,12 +608,12 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private fun onRendered() {
         if (framesSeen++ == 0) {
             main.removeCallbacks(watchdog)
-            Log.i(TAG, "live car map: first frame ${SystemClock.elapsedRealtime() - createdAt} ms after start")
+            Log.i(r.role.tag, "live car map: first frame ${SystemClock.elapsedRealtime() - createdAt} ms after start")
         }
         val now = SystemClock.elapsedRealtime()
         if (now - fpsCheckedAt > 1_000L) {
             fpsCheckedAt = now
-            fpsLog = Log.isLoggable(TAG, Log.DEBUG)
+            fpsLog = Log.isLoggable(r.role.tag, Log.DEBUG)
         }
         if (!fpsLog) return
         if (fpsSince == 0L) { fpsSince = now; fpsFrames = 0; fpsWorst = 0L; fpsLastFrame = now }
@@ -617,7 +621,7 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         if (fpsLastFrame != 0L) fpsWorst = maxOf(fpsWorst, now - fpsLastFrame)
         fpsLastFrame = now
         if (now - fpsSince >= 1_000L) {
-            Log.d(TAG, "live map ${fpsFrames * 1000L / (now - fpsSince)} fps ($fpsFrames frames, worst gap $fpsWorst ms, MapLibre ${"%.0f".format(java.util.Locale.US, libFps)}, cap $pace)")
+            Log.d(r.role.tag, "live map ${fpsFrames * 1000L / (now - fpsSince)} fps ($fpsFrames frames, worst gap $fpsWorst ms, MapLibre ${"%.0f".format(java.util.Locale.US, libFps)}, cap $pace)")
             fpsSince = now; fpsFrames = 0; fpsWorst = 0L
         }
     }
@@ -956,7 +960,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
                 for (id in listOf(AHEAD_LAYERS[p], PIECE_LAYERS[p])) layer(id)?.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.lineOpacity(1f))
                 show(listOf(AHEAD_LAYERS[1 - p], PIECE_LAYERS[1 - p]), false)
                 emptyCopy(1 - p)
-                if (Log.isLoggable("VelaCar", Log.DEBUG)) Log.d("VelaCar", "route piece moved: copy shown after ${slots.lastShown}")
+                if (Log.isLoggable(r.role.tag, Log.DEBUG)) Log.d(r.role.tag, "route piece moved: copy shown after ${slots.lastShown}")
             }
             changed = true
         }

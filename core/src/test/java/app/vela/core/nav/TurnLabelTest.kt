@@ -51,4 +51,18 @@ class TurnLabelTest {
         assertEquals("Main Street", TurnLabel.road(steps(), 2))
         assertNull(TurnLabel.road(steps(road = null), 2))
     }
+
+    @Test fun `an unnamed ramp or roundabout is named by the road it leads onto`() {
+        fun leadingOn(type: ManeuverType) = listOf(
+            Maneuver(type, "", rename, 334.0, 30.0),
+            Maneuver(ManeuverType.MERGE, "", corner, 522.0, 40.0, road = "Main Street"),
+        )
+        assertEquals("Main Street", TurnLabel.road(leadingOn(ManeuverType.RAMP_RIGHT), 0))
+        assertEquals("Main Street", TurnLabel.road(leadingOn(ManeuverType.ROUNDABOUT), 0))
+        assertNull(TurnLabel.road(leadingOn(ManeuverType.TURN_RIGHT), 0))
+    }
+
+    @Test fun `no label after arriving`() {
+        assertNull(TurnLabel.step(state(100.0).copy(arrived = true), 10.0))
+    }
 }

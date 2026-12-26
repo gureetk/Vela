@@ -30,14 +30,21 @@ class LocalBasemapTilesTest {
         assertEquals(204, get(tiles, 15, 1, 1).first)
     }
 
-    @Test fun `the cached map holds until both of the car's maps let go`() {
-        LocalBasemapTiles.holdCacheOnly("car", true)
-        LocalBasemapTiles.holdCacheOnly("car", true)
-        LocalBasemapTiles.holdCacheOnly("cluster", true)
-        LocalBasemapTiles.holdCacheOnly("cluster", false)
-        assertTrue(LocalBasemapTiles.cacheOnly)
-        LocalBasemapTiles.holdCacheOnly("car", false)
-        assertFalse(LocalBasemapTiles.cacheOnly)
+    @Test fun `the cached map holds until each of the car's maps lets go`() {
+        val main = Any()
+        val cluster = Any()
+        try {
+            LocalBasemapTiles.holdCacheOnly(main, true)
+            LocalBasemapTiles.holdCacheOnly(main, true)
+            LocalBasemapTiles.holdCacheOnly(cluster, true)
+            LocalBasemapTiles.holdCacheOnly(cluster, false)
+            assertTrue(LocalBasemapTiles.cacheOnly)
+            LocalBasemapTiles.holdCacheOnly(main, false)
+            assertFalse(LocalBasemapTiles.cacheOnly)
+        } finally {
+            LocalBasemapTiles.holdCacheOnly(main, false)
+            LocalBasemapTiles.holdCacheOnly(cluster, false)
+        }
     }
 
     @Test fun `for the car's cached map the hook settles what the cache could not, with no network`() {

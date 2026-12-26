@@ -24,6 +24,10 @@ object TurnLabel {
         return i.takeIf { toTurn <= TurnCard.laneShowM(speedMps) && turn.type !in UNLABELED }
     }
 
-    /** The road step [i] enters, or null for an unnamed one. */
-    fun road(steps: List<Maneuver>, i: Int): String? = roadLabelAt(steps, i + 1, steps[i].distanceMeters)
+    /** Steps whose own stretch is often unnamed: the road after it is where the turn goes. */
+    private val LEADS_ON = setOf(ManeuverType.RAMP_LEFT, ManeuverType.RAMP_RIGHT, ManeuverType.ROUNDABOUT)
+
+    /** The road step [i] enters, for an unnamed ramp or roundabout the one it leads onto, or null. */
+    fun road(steps: List<Maneuver>, i: Int): String? =
+        roadLabelAt(steps, i + 1, steps[i].distanceMeters, orNext = steps[i].type in LEADS_ON)
 }
