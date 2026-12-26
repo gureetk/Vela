@@ -105,20 +105,20 @@ class CarLiveMathTest {
         assertEquals(60, CarLiveMath.capFor(60f, Double.NaN))
     }
 
-    private fun labelAt(x: Float, y: Float, puck: FloatArray? = floatArrayOf(930f, 440f, 990f, 500f)) =
-        CarLiveMath.turnLabelAt(x, y, 200f, 40f, 10f, floatArrayOf(600f, 150f, 1320f, 560f), puck)
+    private fun labelAt(x: Float, y: Float, puck: FloatArray? = floatArrayOf(830f, 390f, 890f, 450f)) =
+        CarLiveMath.turnLabelAt(x, y, 200f, 40f, 10f, floatArrayOf(500f, 100f, 1200f, 500f), puck)
 
     @Test fun `the turn label sits up and right of the turn, and left of it at the right edge`() {
-        assertArrayEquals(floatArrayOf(970f, 250f), labelAt(960f, 300f), 0f)
-        assertArrayEquals(floatArrayOf(1040f, 250f), labelAt(1250f, 300f), 0f)
-        assertArrayEquals(floatArrayOf(970f, 150f), labelAt(960f, 160f), 0f)
+        assertArrayEquals(floatArrayOf(870f, 200f), labelAt(860f, 250f), 0f)
+        assertArrayEquals(floatArrayOf(940f, 200f), labelAt(1150f, 250f), 0f)
+        assertArrayEquals(floatArrayOf(870f, 100f), labelAt(860f, 110f), 0f)
     }
 
     @Test fun `the turn label clears the arrow, and a turn out of view has none`() {
-        assertArrayEquals(floatArrayOf(970f, 390f), labelAt(960f, 470f), 0f)
-        assertArrayEquals(floatArrayOf(970f, 420f), labelAt(960f, 470f, puck = null), 0f)
-        assertNull(labelAt(960f, 100f))
-        assertNull(labelAt(1400f, 300f))
+        assertArrayEquals(floatArrayOf(870f, 340f), labelAt(860f, 420f), 0f)
+        assertArrayEquals(floatArrayOf(870f, 370f), labelAt(860f, 420f, puck = null), 0f)
+        assertNull(labelAt(860f, 50f))
+        assertNull(labelAt(1300f, 250f))
     }
 
     @Test fun `the piece holds while the cut is on it and moves on near its end`() {
