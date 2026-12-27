@@ -1,4 +1,4 @@
-name: Side by side build
+name: Crash names
 
 # A test build under its own package name (app.vela.dev) and its own label, so it installs beside
 # Vela and leaves Vela's data alone. For this fork only: leave this commit out of a pull request to
@@ -7,7 +7,7 @@ name: Side by side build
 on:
   workflow_dispatch:
   push:
-    branches: [ claude/project-thread-pq75qw ]
+    branches: [ claude/crash-names ]
 
 permissions:
   contents: read
@@ -71,26 +71,6 @@ jobs:
             "https://github.com/PimpinPumpkin/Vela/releases/download/tts-runtime/sherpa-onnx-1.13.3.aar"
           test "$(stat -c%s app/libs/sherpa-onnx-1.13.3.aar)" -gt 50000000
 
-      # Android installs an update only when it has the same signature. Without the secret, Gradle
-      # makes a new key for each build.
-      - name: Use the fixed test build key
-        id: key
-        env:
-          TEST_BUILD_KEY: ${{ secrets.TEST_BUILD_KEY }}
-        run: |
-          if [ -z "$TEST_BUILD_KEY" ]; then
-            echo "::notice::TEST_BUILD_KEY is not set, so this APK cannot update an installed build."
-            echo "suffix=-throwaway-key" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          keystore="${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
-          mkdir -p "$(dirname "$keystore")"
-          printf '%s' "$TEST_BUILD_KEY" | base64 -d > "$keystore"
-          keytool -list -keystore "$keystore" -storepass android -alias androiddebugkey
-
-      - name: Unit tests
-        run: ./gradlew :core:test :app:testDebugUnitTest --no-daemon
-
       - name: Name the test build
         run: |
           sed -i 's|<string name="app_name"\([^>]*\)>[^<]*</string>|<string name="app_name"\1>Vela Test</string>|' app/src/main/res/values/strings.xml
@@ -100,12 +80,24 @@ jobs:
         run: >
           ./gradlew :app:assembleRelease --no-daemon
           -PappId=app.vela.dev
-          -PappVersionName=0.5.0-test${{ github.run_number }}
-          -PappVersionCode=${{ github.run_number }}
+          -PappVersionName=0.5.0-test3
+          -PappVersionCode=3
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vela-side-by-side-apk${{ steps.key.outputs.suffix }}
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+      - name: Read the crash with this build's names
+        run: |
+          map=app/build/outputs/mapping/release/mapping.txt
+          grep -m3 pg_map "$map"
+          cat > trace.txt <<'T'
+          java.util.ConcurrentModificationException
+          	at java.util.LinkedHashMap$LinkedHashIterator.nextNode(LinkedHashMap.java:1060)
+          	at java.util.LinkedHashMap$LinkedValueIterator.next(LinkedHashMap.java:1089)
+          	at o70.g1(SourceFile:42)
+          	at q74.b(SourceFile:63)
+          	at m00.invokeSuspend(SourceFile:223)
+          	at io.resumeWith(SourceFile:8)
+          	at jq0.run(SourceFile:114)
+          	at hg0.run(SourceFile:118)
+          T
+          grep -E ' -> (o70|q74|m00|io|jq0|hg0):$' "$map"
+          retrace=$(find "$ANDROID_HOME" -name retrace -type f | head -1)
+          "$retrace" "$map" trace.txt
