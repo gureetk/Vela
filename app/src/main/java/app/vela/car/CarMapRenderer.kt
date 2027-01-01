@@ -328,6 +328,7 @@ class CarMapRenderer(
         const val KIND_LIGHT = "light"
         const val KIND_STOP = "stop"
         const val KIND_DOT = "dot"
+        const val KIND_WAZE = "waze"
         val RAIL_DOT = Color.parseColor("#37474F")
         val HUMP_DOT = Color.parseColor("#E8923D")
         val CAMERA_DOT = Color.parseColor("#FB8C00")
@@ -2087,14 +2088,14 @@ class CarMapRenderer(
         return arrows
     }
 
-    /** One piece of corridor furniture: a light, a stop sign, or a dot in [dot]'s color. */
-    internal class CorridorMark(val at: LatLng, val kind: String, val dot: Int)
+    /** One piece of corridor furniture: a light, a stop sign, a Waze alert badge, or a dot in [dot]'s color. */
+    internal class CorridorMark(val at: LatLng, val kind: String, val dot: Int, val img: String = "")
 
     /** The lists the corridor furniture is made from, compared by identity: they change only when
      *  the furniture does, so the live map builds [corridor] again only then. */
     internal fun corridorKey(): List<Any?> {
         val route = navSession.state.value.route
-        return listOf(corridorControls(route), corridorCams(route), flockMarks(), turnCallout()?.controlAt)
+        return listOf(corridorControls(route), corridorCams(route), flockMarks(), turnCallout()?.controlAt, wazeMarks())
     }
 
     /** The corridor furniture [drawCorridor] paints, and the live map's layers show. */
@@ -2103,6 +2104,7 @@ class CarMapRenderer(
         val controls = corridorControls(route)
         val cams = corridorCams(route)
         val flock = flockMarks()
+        val waze = wazeMarks()
         val out = ArrayList<CorridorMark>()
         // The turn bubble shows the corner's light or stop sign: the map leaves its own out.
         val inBubble = turnCallout()?.controlAt
@@ -2117,6 +2119,7 @@ class CarMapRenderer(
         }
         cams.forEach { out += CorridorMark(it, KIND_DOT, CAMERA_DOT) }
         flock.forEach { out += CorridorMark(it, KIND_DOT, PLATE_DOT) }
+        waze.forEach { alert -> out += CorridorMark(alert.loc, KIND_WAZE, 0, wazeBadgeKey(alert)) }
         return out
     }
 
@@ -2169,6 +2172,32 @@ class CarMapRenderer(
         if (!clipFor(cam).inFront(at.lat, at.lng)) return null
         return proj.toScreen(at.lat, at.lng)?.takeIf { framingArea().contains(it.x.toInt(), it.y.toInt()) }
     }
+
+    internal fun wazeMarks(): List<app.vela.core.data.WazePoliceAlert> =
+        if (app.vela.ui.WazeAlertsPrefs.masterOn.value) app.vela.car.CarBridge.wazePolice.value else emptyList()
+
+    private fun wazeBadgeKey(alert: app.vela.core.data.WazePoliceAlert): String = when {
+        alert.isCamera() -> "vela-car-waze-cam"
+        alert.isPothole() -> "vela-car-waze-pothole"
+        else -> when (alert.category()) {
+            app.vela.core.data.WazeAlertCategory.POLICE -> "vela-car-waze-police"
+            app.vela.core.data.WazeAlertCategory.ACCIDENT -> "vela-car-waze-accident"
+            app.vela.core.data.WazeAlertCategory.HAZARD -> "vela-car-waze-hazard"
+            app.vela.core.data.WazeAlertCategory.ROAD_CLOSED -> "vela-car-waze-closure"
+            app.vela.core.data.WazeAlertCategory.JAM -> "vela-car-waze-jam"
+            app.vela.core.data.WazeAlertCategory.OTHER -> "vela-car-waze-hazard"
+        }
+    }
+
+    internal fun wazeBitmaps(): Map<String, android.graphics.Bitmap> = mapOf(
+        "vela-car-waze-police" to wazePoliceGlyph,
+        "vela-car-waze-accident" to wazeAccidentGlyph,
+        "vela-car-waze-hazard" to wazeHazardGlyph,
+        "vela-car-waze-pothole" to wazePotholeGlyph,
+        "vela-car-waze-closure" to wazeClosureGlyph,
+        "vela-car-waze-jam" to wazeJamGlyph,
+        "vela-car-waze-cam" to speedCamGlyph,
+    )
 
     /** The plate cameras along the drive's route, from the bundled set, with Flock on. */
     private fun flockMarks(): List<LatLng> {
@@ -2751,10 +2780,16 @@ class CarMapRenderer(
     private val glyphBlit = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val lightGlyph by lazy { app.vela.ui.map.trafficLightBitmap() }
     private val stopGlyph by lazy { app.vela.ui.map.stopSignBitmap() }
+    private val wazePoliceGlyph by lazy { app.vela.ui.map.policeBadgeBitmap() }
+    private val wazeAccidentGlyph by lazy { app.vela.ui.map.accidentBadgeBitmap() }
+    private val wazeHazardGlyph by lazy { app.vela.ui.map.hazardBadgeBitmap() }
+    private val wazePotholeGlyph by lazy { app.vela.ui.map.potholeBadgeBitmap() }
+    private val wazeClosureGlyph by lazy { app.vela.ui.map.closureBadgeBitmap() }
+    private val wazeJamGlyph by lazy { app.vela.ui.map.jamBadgeBitmap() }
+    private val speedCamGlyph by lazy { app.vela.ui.map.speedCamBitmap() }
     private val glyphRect = android.graphics.RectF()
     private var flockRouteKey: Int = 0
     private var flockAlong: List<LatLng> = emptyList()
-
     /** A corridor dot at [at], skipped when it is off the snapshot. */
     private fun corridorDot(canvas: Canvas, proj: CarProjector, at: LatLng, color: Int) {
         val box = viewBox
@@ -2809,9 +2844,8 @@ class CarMapRenderer(
     }
 
     private fun drawCorridor(canvas: Canvas, proj: CarProjector) {
-        if (zoom < CORRIDOR_MIN_ZOOM) return
+        if (zoom < 10.0) return
         val box = viewBox
-        val signPx = controlGlyphPx(scale(), zoom)
         fun glyph(at: LatLng, bmp: android.graphics.Bitmap, h: Float) {
             if (box != null && !box.contains(at)) return
             val pt = project(proj, at) ?: return
@@ -2819,6 +2853,24 @@ class CarMapRenderer(
             glyphRect.set(pt.x - w / 2f, pt.y - h / 2f, pt.x + w / 2f, pt.y + h / 2f)
             canvas.drawBitmap(bmp, null, glyphRect, glyphBlit)
         }
+        val alertPx = (minOf(width, height) / 22f).coerceIn(22f, 36f)
+        wazeMarks().forEach { alert ->
+            val bmp = when {
+                alert.isCamera() -> speedCamGlyph
+                alert.isPothole() -> wazePotholeGlyph
+                else -> when (alert.category()) {
+                    app.vela.core.data.WazeAlertCategory.POLICE -> wazePoliceGlyph
+                    app.vela.core.data.WazeAlertCategory.ACCIDENT -> wazeAccidentGlyph
+                    app.vela.core.data.WazeAlertCategory.HAZARD -> wazeHazardGlyph
+                    app.vela.core.data.WazeAlertCategory.ROAD_CLOSED -> wazeClosureGlyph
+                    app.vela.core.data.WazeAlertCategory.JAM -> wazeJamGlyph
+                    app.vela.core.data.WazeAlertCategory.OTHER -> wazeHazardGlyph
+                }
+            }
+            glyph(alert.loc, bmp, alertPx)
+        }
+        if (zoom < CORRIDOR_MIN_ZOOM) return
+        val signPx = controlGlyphPx(scale(), zoom)
         for (m in corridor()) when (m.kind) {
             KIND_LIGHT -> glyph(m.at, lightGlyph, signPx * LIGHT_TALL)
             KIND_STOP -> glyph(m.at, stopGlyph, signPx)
