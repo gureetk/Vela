@@ -111,6 +111,28 @@ internal object CarLiveMath {
         return if (bottom <= lowBottom) bottom else Float.NaN
     }
 
+    /** A move of [px] on the screen toward compass direction [towardDeg] on a map turned to
+     *  [bearingDeg]: right and down. */
+    fun nudge(towardDeg: Double, bearingDeg: Double, px: Double): Pair<Float, Float> {
+        val r = Math.toRadians(towardDeg - bearingDeg)
+        return (kotlin.math.sin(r) * px).toFloat() to (-kotlin.math.cos(r) * px).toFloat()
+    }
+
+    /**
+     * The left and top of a turn bubble [w] by [h] (its tail included) whose tail's tip goes at
+     * ([tipX], [tipY]): the tail is [tail] in from the end the bubble reaches from ([side],
+     * [app.vela.ui.map.TurnCallout]), or under its middle. Held inside [area] (left, top, right,
+     * bottom), so a corner just under the top of the map shows the whole name, a little low.
+     */
+    fun bubbleAt(tipX: Float, tipY: Float, w: Float, h: Float, tail: Float, side: String, area: FloatArray): Pair<Float, Float> {
+        val left = when (side) {
+            app.vela.ui.map.TurnCallout.RIGHT -> tipX - tail
+            app.vela.ui.map.TurnCallout.LEFT -> tipX - w + tail
+            else -> tipX - w / 2f
+        }
+        return left.coerceAtMost(area[2] - w).coerceAtLeast(area[0]) to (tipY - h).coerceAtMost(area[3] - h).coerceAtLeast(area[1])
+    }
+
     /** The zoom a pinch is held in. */
     const val PINCH_ZOOM_MIN = 2.0
     const val PINCH_ZOOM_MAX = 20.0

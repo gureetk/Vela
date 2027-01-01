@@ -1962,6 +1962,7 @@ class CarMapRenderer(
                 runCatching { drawTurnArrows(canvas, proj, state) }
                 state.route?.let { rt -> runCatching { drawRouteShields(canvas, proj, rt) } }
                 runCatching { drawCorridor(canvas, proj) }
+                runCatching { drawTurnBubble(canvas, proj, camUsed) }
             } else if (preview != null && preview.polyline.size >= 2) {
                 // Preview screen: the whole route in blue, framed.
                 for (other in previewOthers) {
@@ -1990,14 +1991,15 @@ class CarMapRenderer(
 
     /**
      * The live map's overlay view: what its style layers do not draw, painted by the same code as
-     * the snapshot path. The preview's time bubbles, the result pins, the puck at [here], the speed
-     * badge and limit sign, the road pill and the credit. [cam] is the camera the map shows.
+     * the snapshot path. The preview's time bubbles, the result pins, a drive's turn bubble, the
+     * puck at [here], the speed badge and limit sign, the road pill and the credit. [cam] is the camera the map shows.
      */
     internal fun drawLiveOverlay(canvas: Canvas, proj: CarProjector, cam: CarCam, here: LatLng?) {
         frontClip = clipFor(cam)
         val state = navSession.state.value
         if (!state.navigating && previewRoute != null) for (b in previewBubbles) runCatching { drawTimeBubble(canvas, proj, b) }
         if (!state.navigating) resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
+        if (state.navigating) runCatching { drawTurnBubble(canvas, proj, cam.bearing) }
         drawRouteBarIfOn(canvas, state)
         runCatching { drawPuck(canvas, proj, cam.bearing, cam.tilt, here) }
         if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
@@ -2084,7 +2086,7 @@ class CarMapRenderer(
      *  the furniture does, so the live map builds [corridor] again only then. */
     internal fun corridorKey(): List<Any?> {
         val route = navSession.state.value.route
-        return listOf(corridorControls(route), corridorCams(route), flockMarks())
+        return listOf(corridorControls(route), corridorCams(route), flockMarks(), turnCallout()?.controlAt)
     }
 
     /** The corridor furniture [drawCorridor] paints, and the live map's layers show. */
@@ -2094,7 +2096,10 @@ class CarMapRenderer(
         val cams = corridorCams(route)
         val flock = flockMarks()
         val out = ArrayList<CorridorMark>()
+        // The turn bubble shows the corner's light or stop sign: the map leaves its own out.
+        val inBubble = turnCallout()?.controlAt
         controls.forEach { c ->
+            if (inBubble != null && c.loc == inBubble) return@forEach
             when (c.kind) {
                 app.vela.core.data.TrafficControl.Kind.SIGNAL -> out += CorridorMark(c.loc, KIND_LIGHT, 0)
                 app.vela.core.data.TrafficControl.Kind.STOP -> out += CorridorMark(c.loc, KIND_STOP, 0)
@@ -2105,6 +2110,55 @@ class CarMapRenderer(
         cams.forEach { out += CorridorMark(it, KIND_DOT, CAMERA_DOT) }
         flock.forEach { out += CorridorMark(it, KIND_DOT, PLATE_DOT) }
         return out
+    }
+
+    private val turnBubble = CarTurnBubble()
+    private var calloutKey: List<Any?>? = null
+    private var callout: app.vela.ui.map.TurnCallout? = null
+
+    /**
+     * The street the drive's next turn enters, at its corner, as the phone's map calls it out
+     * ([app.vela.ui.map.turnCalloutFor]), its name as the car's other names are written. Null when
+     * the next step is no turn or names no street, off the route, where the card shows no step
+     * either, in the overview, and with the `carTurnBubble` dial off. Worked out when the step or
+     * the corner's furniture changes: every frame asks.
+     */
+    private fun turnCallout(): app.vela.ui.map.TurnCallout? {
+        val st = navSession.state.value
+        val route = st.route
+        if (route == null || !st.navigating || overview || app.vela.core.nav.CardSteps.offLine(st.nav) != null ||
+            !app.vela.ui.AppTune.on("carTurnBubble", true)
+        ) return null
+        val step = st.nav.stepIndex
+        val controls = corridorControls(route)
+        val cams = corridorCams(route)
+        val plates = flockMarks()
+        val latin = app.vela.ui.nav.DriveNames.dict(voice?.roadNameLatin.orEmpty(), route)
+        val was = calloutKey
+        val key = listOf(route, controls, cams, plates, latin, step)
+        if (was != null && (0..4).all { key[it] === was[it] } && step == was[5]) return callout
+        calloutKey = key
+        callout = app.vela.ui.map.turnCalloutRoadOf(route.maneuvers.getOrNull(step))?.let { road ->
+            val label = app.vela.core.util.RoadNameShort.shorten(app.vela.ui.nav.DriveNames.text(road, latin))
+            app.vela.ui.map.turnCalloutFor(route, step, label, controls, (cams + plates).map { app.vela.core.data.AlprCamera(it) })
+        }
+        return callout
+    }
+
+    /** The turn bubble on [canvas], for a map turned to [bearing] ([CarTurnBubble]). */
+    private fun drawTurnBubble(canvas: Canvas, proj: CarProjector, bearing: Double) {
+        val c = turnCallout() ?: return
+        val tip = project(proj, c.at) ?: return
+        val rtl = (app.vela.ui.AppLocale.appResources ?: carContext.resources).configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        turnBubble.draw(canvas, c, tip, framingArea(), bearing, shieldDensity(), isNight(), rtl)
+    }
+
+    /** Where the live map's overlay puts the turn bubble's tail for the camera [cam], or null when
+     *  none shows. The overlay draws again only when this moves, as with [livePuckPose]. */
+    internal fun liveBubbleTip(proj: CarProjector, cam: CarCam): PointF? {
+        val at = turnCallout()?.at ?: return null
+        if (!clipFor(cam).inFront(at.lat, at.lng)) return null
+        return proj.toScreen(at.lat, at.lng)?.takeIf { framingArea().contains(it.x.toInt(), it.y.toInt()) }
     }
 
     /** The plate cameras along the drive's route, from the bundled set, with Flock on. */

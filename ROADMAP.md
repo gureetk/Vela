@@ -1057,6 +1057,10 @@ Each says what a check would look at. Take one off the list when it has been see
   `CarLiveMath.cornerArea`): the credit out from under Gearslip's trip card, the badge and pill
   moved up off the credit. Seen in Gearslip's car preview on an emulator with its cards on the
   left. Not seen with Gearslip's cards along the bottom, on Android Auto, or on a real head unit.
+- The turn bubble on the car map (`CarTurnBubble`, SPEC 10.6): its place and the callout's rules are
+  unit-tested. Look at a turn with a light, with a stop sign and with neither, a left turn near the
+  right edge, a long name on a narrow map, a roundabout's exit, day and night, the live map and
+  snapshots, and the frame rate through a town with the bubble on screen.
 - The car map's frame cap dial (`carFrameCap`, SPEC 11.5), unset by default: whether 30 makes a
   drive through Gearslip over Wi-Fi smooth on a real head unit, and whether a cap in step with
   the encoder needs more than the cap. Checked on an emulator only: the log's cap and the frame

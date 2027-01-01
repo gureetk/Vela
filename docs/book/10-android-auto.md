@@ -219,6 +219,9 @@ style layers, so they move with the map in the same frame:
   the phone's `TurnArrowGeometry` and drawn its way: a white shaft with an indigo edge and a
   triangle head, under the light and stop sign glyphs, as on the phone, so the sign at a turn
   shows on top of its arrow. Settings > Navigation "Turn arrows on the route" turns them off here too.
+- At the next turn's corner, the phone's blue bubble with the name of the street the turn enters,
+  and the turn's light or stop sign in it ([chapter 11](11-drive-chrome.md)). It reaches away from
+  the turn, moves to the other side near the edge of the map, and goes once the turn is made.
 - During a drive, the driven road's number along the route, one a mile apart, as the phone draws
   it. The basemap's own road numbers are off in a drive: every numbered road in view carried them,
   the other carriageway's too, and the tilted map packed them together toward the horizon. With

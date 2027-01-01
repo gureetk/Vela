@@ -7892,21 +7892,21 @@ private const val NAV_TURN_BUBBLE_IMG = "vela-nav-turn-bubble"
 private const val NAV_TURN_BUBBLE_R_IMG = "vela-nav-turn-bubble-r" // tail at its left end: reaches right
 private const val NAV_TURN_BUBBLE_L_IMG = "vela-nav-turn-bubble-l" // tail at its right end: reaches left
 // The side-tailed bubble's tail, in from its end: just past the 8 dp corner.
-private const val NAV_TURN_TAIL_DP = 9f
+internal const val NAV_TURN_TAIL_DP = 9f
 private const val NAV_TURN_SRC = "vela-nav-turn-src"
 private const val NAV_TURN_LAYER = MapLayerOrder.NAV_TURN
 /** How far the turn bubble moves off a corner with a light, stop sign or camera on it, dp. */
-private const val NAV_TURN_NUDGE_DP = 32.0
+internal const val NAV_TURN_NUDGE_DP = 32.0
 private const val NAV_TURN_CARD_LAYER = MapLayerOrder.NAV_TURN_CARD
 private const val NAV_TURN_CARD_IMG = "vela-nav-turn-card" // + "-" + side: the bubble of a turn at a light or stop sign
 private const val NAV_TURN_CARD_PROP = "card" // that image's id, on the feature of a turn at a light or stop sign
-private const val NAV_TURN_TEXT_DP = 13.5f // the turn bubble's text size
-private const val NAV_TURN_MAX_EM = 12f // the turn bubble's line width limit for the name, em
+internal const val NAV_TURN_TEXT_DP = 13.5f // the turn bubble's text size
+internal const val NAV_TURN_MAX_EM = 12f // the turn bubble's line width limit for the name, em
 // The turn bubble's room check (turnCalloutSide): text padding and tail, the gap kept to the
 // screen's edge, how much more room its own side needs before it goes back, and how often.
 private const val NAV_TURN_BUBBLE_PAD_DP = 18f
-private const val NAV_TURN_EDGE_DP = 8f
-private const val NAV_TURN_BACK_SLACK_DP = 16f
+internal const val NAV_TURN_EDGE_DP = 8f
+internal const val NAV_TURN_BACK_SLACK_DP = 16f
 private const val NAV_TURN_SIDE_TICK_MS = 150L
 
 private var lastNavLabelKey: Any? = null // self-gate: (on, dark, exclude) - nulled on style reload

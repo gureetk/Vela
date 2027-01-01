@@ -5,6 +5,7 @@ import app.vela.core.model.TrafficSpan
 import app.vela.core.model.destinationPoint
 import app.vela.core.model.distanceTo
 import app.vela.core.nav.RouteProjection
+import app.vela.ui.map.TurnCallout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +50,32 @@ class CarLiveMathTest {
         assertEquals(0.5, CarLiveMath.glide(0.5), 1e-12)
         assertEquals(1.0, CarLiveMath.glide(3.0), 0.0)
         assertTrue(CarLiveMath.glide(0.1) < 0.1)
+    }
+
+    private val map = floatArrayOf(0f, 0f, 800f, 480f)
+
+    @Test fun `the turn bubble's tail lands on the corner whichever way it reaches`() {
+        // 120 by 40, the tail 9 in from the end it reaches from.
+        assertEquals(391f to 260f, CarLiveMath.bubbleAt(400f, 300f, 120f, 40f, 9f, TurnCallout.RIGHT, map))
+        assertEquals(289f to 260f, CarLiveMath.bubbleAt(400f, 300f, 120f, 40f, 9f, TurnCallout.LEFT, map))
+        assertEquals(340f to 260f, CarLiveMath.bubbleAt(400f, 300f, 120f, 40f, 9f, TurnCallout.CENTER, map))
+    }
+
+    @Test fun `the turn bubble stays whole inside the map`() {
+        // A corner just under the top edge, and one where neither side has room.
+        assertEquals(0f, CarLiveMath.bubbleAt(400f, 15f, 120f, 40f, 9f, TurnCallout.RIGHT, map).second, 0f)
+        assertEquals(680f, CarLiveMath.bubbleAt(790f, 300f, 120f, 40f, 9f, TurnCallout.RIGHT, map).first, 0f)
+        assertEquals(0f, CarLiveMath.bubbleAt(20f, 300f, 120f, 40f, 9f, TurnCallout.LEFT, map).first, 0f)
+        // Wider than the map: it starts at the left edge.
+        assertEquals(0f, CarLiveMath.bubbleAt(400f, 300f, 900f, 40f, 9f, TurnCallout.CENTER, map).first, 0f)
+    }
+
+    @Test fun `the turn bubble moves over the street in map directions`() {
+        // North on a north-up map is up; on a map turned east it is to the left.
+        val up = CarLiveMath.nudge(0.0, 0.0, 32.0)
+        assertEquals(0f, up.first, 1e-4f); assertEquals(-32f, up.second, 1e-4f)
+        val left = CarLiveMath.nudge(0.0, 90.0, 32.0)
+        assertEquals(-32f, left.first, 1e-4f); assertEquals(0f, left.second, 1e-4f)
     }
 
     @Test fun `a blend turns the short way round and keeps its ends`() {

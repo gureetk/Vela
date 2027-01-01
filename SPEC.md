@@ -12206,9 +12206,19 @@ The map:
   turned and pitched with the map. The lights and stop signs are symbols sized by zoom stops from
   `controlGlyphPx` (`CarLiveMath.glyphSizeStops`) and the other furniture circles, all from z13.5.
   Style images are added at 160 dpi, which MapLibre reads as one pixel per pixel.
-- The puck, the preview's time bubbles, the result pins, the speed badge and limit sign, the road
-  pill and the credit are an overlay view over the map, drawn by the snapshot path's canvas code
-  with the map's projection and `FrontClip`.
+- The puck, the preview's time bubbles, the result pins, the turn bubble, the speed badge and limit
+  sign, the road pill and the credit are an overlay view over the map, drawn by the snapshot path's
+  canvas code with the map's projection and `FrontClip`.
+- A drive's next turn has the phone's bubble at its corner, naming the street it enters, with the
+  turn's light or stop sign in it (`CarTurnBubble`; the corner, the side it reaches and the sign are
+  4.9's, `turnCalloutFor`, `turnCalloutSide`). The name is shortened like the car's other names. The
+  callout is `turnCardBitmap` at the overlay scale over `CarScale.UNIT` px a dp, 17.6 px text at
+  160 dpi, with the white frame whether or not there is a sign. It is under the arrow and the corner
+  pieces, and the corridor's own glyph for that sign is left out while the turn is the next one. It
+  shows while the corner is inside the visible area and stays whole there (`CarLiveMath.bubbleAt`): a
+  corner less than the bubble's height under the top edge has it a little low. None off the route, in
+  the overview, or with the `carTurnBubble` dial at 0. The live overlay draws again when the tail has
+  moved 0.3 px, so a corner out of view costs one projection a frame.
 - A drive hides the basemap's road numbers (`MapLayerOrder.BASEMAP_SHIELDS`) and draws the driven
   road's own along the route, the phone's rule (6.3, Vela's basemap layers: `RouteShields`, one
   every 1,600 m), with the phone's shield images (`RoadShields.images`) at the overlay scale, from
@@ -12952,6 +12962,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `carNoRouteAlerts` | 1 | switch | remote+adb | `DriveAlerts.kt` | the speeding and camera alerts run from the fixes with a car screen up and no route, as in driving mode (4.7, Alerts from the fixes); 0 runs them in driving mode only |
 | `carQueryIntents` | 1 | switch | remote+adb | `SearchCarScreen.kt` | car search reads "navigate to X", "take me home" and filler words as the phone's search does (9.5, 10.6); 0 searches the text as said |
 | `carReadiness` | 0 | switch | adb-only | `CarReadiness.kt` | turns on the Android Auto readiness page and card, built and not shipped (10.6); read once per process |
+| `carTurnBubble` | 1 | switch | remote+adb | `CarMapRenderer.kt` | the bubble on the car map naming the street the next turn enters (10.6, The map); 0 draws none and the corner keeps its light or stop sign. Read every frame |
 | `carVoiceHandoff` | 1 | switch | remote+adb | `CarVoiceHandoff.kt` | the spoken lines and chimes go to a car app that takes them (Gearslip's map voice service) for the car's directions channel, and that app's own spoken turns stay quiet (10.6, Voice through the car app); 0 leaves the car app to speak the turns |
 | `cjkSpeechCps` | 5 (`CJK_SPEECH_CPS`) | 2 to 20 | remote+adb | `NavStrings.kt` | characters a second a Chinese or Japanese line is taken to be said at, for the engine's "over before the turn" tests (4.6, Guidance); 13 measures it as an alphabet |
 | `cookieLog` | 0 | switch | adb-only | `CronetTransport.kt` | logs (`VelaCookies`) each Google request's Cookie header by count and bytes, each cookie's name and value length, the reply's status and the cookies it set; never a value (3.6, Sessions) |
@@ -13234,7 +13245,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `turnBansOff` | 0 | switch | adb-only | `VelaApp.kt` | keeps Google's turns where both open routers find them banned (`TurnBans`); read at launch |
 | `turnBanSpliceMaxM` | 1500 (`SPLICE_MAX_EXTRA_M`) | none | adb-only | `VelaApp.kt` | meters a way round may add before it replaces a banned turn; read at launch |
 | `turnCardGlyphDp` | 16 (`TURN_CARD_GLYPH_DP`) | 10 to 18 | adb-only | `VelaMapView.kt` | the light's housing or the stop sign's red field in the turn's street callout, dp, its white ring and outline on top; read when the callout is drawn |
-| `turnCardScale` | 1.3 (`TURN_CARD_SCALE`) | 0.8 to 1.8 | remote+adb | `VelaMapView.kt` | the size of the turn's street callout with a light or stop sign, name and sign included, against the plain blue bubble (4.9, Street callouts); read when the callout is drawn |
+| `turnCardScale` | 1.3 (`TURN_CARD_SCALE`) | 0.8 to 1.8 | remote+adb | `VelaMapView.kt`, `CarTurnBubble.kt` | the size of the turn's street callout with a light or stop sign, name and sign included, against the plain blue bubble (4.9, Street callouts), and of the car map's turn bubble (10.6); read when the callout is drawn |
 | `turnDeclutter` | 1 | switch, not 0 | adb-only | `VelaMapView.kt` | 0 never hides layers in turns or gestures, for A/B; read once per drive |
 | `turnZoomMin` | 12 (`ZOOM_TURN_MIN`) | 8 to 15.5 | remote+adb | `NavFraming.kt` | floor of Zoom to the next turn when the user picked none; read every frame (4.7) |
 | `ukEnglish` | 1 | switch | remote+adb | `RegionRules.kt` | on a phone whose region is GB, English says yards and "a quarter of a mile", the card and the car show yards, and a numbered exit is said as its junction (4.6); 0 says feet and exits as in the US |

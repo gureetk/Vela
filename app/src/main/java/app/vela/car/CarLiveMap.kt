@@ -128,6 +128,8 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
     private var overlayDirty = true
     // The arrow's pose on the screen when the overlay last drew.
     private var drawnPose: FloatArray? = null
+    // Where its turn bubble's tail was drawn, null with no bubble.
+    private var drawnTip: android.graphics.PointF? = null
 
     // The fps log (`setprop log.tag.VelaCar DEBUG`), read once a second.
     private var fpsLog = false
@@ -582,7 +584,8 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
         }
         applyCap()
         val proj = m.projection
-        val pose = r.livePuckPose(CarProjector { lat, lng -> runCatching { proj.toScreenLocation(MLLatLng(lat, lng)) }.getOrNull() }, cam, sc.puck)
+        val at = CarProjector { lat, lng -> runCatching { proj.toScreenLocation(MLLatLng(lat, lng)) }.getOrNull() }
+        val pose = r.livePuckPose(at, cam, sc.puck)
         val was = drawnPose
         if ((pose == null) != (was == null) || (pose != null && was != null &&
                 (kotlin.math.abs(pose[0] - was[0]) > POSE_PX || kotlin.math.abs(pose[1] - was[1]) > POSE_PX ||
@@ -590,6 +593,14 @@ internal class CarLiveMap(private val carContext: CarContext, private val r: Car
                     kotlin.math.abs(pose[3] - was[3]) > POSE_DEG))
         ) {
             drawnPose = pose
+            overlayDirty = true
+        }
+        val tip = r.liveBubbleTip(at, cam)
+        val tipWas = drawnTip
+        if ((tip == null) != (tipWas == null) || (tip != null && tipWas != null &&
+                (kotlin.math.abs(tip.x - tipWas.x) > POSE_PX || kotlin.math.abs(tip.y - tipWas.y) > POSE_PX))
+        ) {
+            drawnTip = tip
             overlayDirty = true
         }
         if (overlayDirty) {
