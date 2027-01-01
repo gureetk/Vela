@@ -152,9 +152,16 @@ jobs:
         # the APK are the branch as it is.
         run: |
           set -o pipefail
-          cp .github/pictures/CarPictures.kt app/src/test/java/app/vela/car/
+          cp .github/pictures/*.kt app/src/test/java/app/vela/car/
           printf '\ndependencies {\n    testImplementation("org.robolectric:robolectric:4.18.1")\n    testImplementation("androidx.test:core:1.7.0")\n}\n' >> app/build.gradle.kts
-          ./gradlew :app:testDebugUnitTest --tests '*CarPictures' --no-daemon --continue -i 2>&1 | grep -vE '^(Build cache|Caching|Task|Skipping|:|Resolve|file or dir)' | tail -150
+          ./gradlew :app:testDebugUnitTest --tests '*CarPictures' --tests '*WazeFirstRun' --no-daemon --continue -i 2>&1 | grep -vE '^(Build cache|Caching|Task|Skipping|:|Resolve|file or dir)' | tail -150
+
+      - name: Say what was drawn where
+        if: always()
+        run: |
+          for f in app/build/pictures/facts*.txt; do
+            [ -f "$f" ] && echo "::notice::$(sed ':a;N;$!ba;s/\n/%0A/g' "$f")"
+          done
 
       - name: Upload pictures
         if: always()
@@ -246,8 +253,8 @@ jobs:
 
       - name: Name the test build
         run: |
-          sed -i 's|<string name="app_name"\([^>]*\)>[^<]*</string>|<string name="app_name"\1>Vela Test</string>|' app/src/main/res/values/strings.xml
-          grep -q '>Vela Test<' app/src/main/res/values/strings.xml
+          sed -i 's|<string name="app_name"\([^>]*\)>[^<]*</string>|<string name="app_name"\1>Vela Test Waze</string>|' app/src/main/res/values/strings.xml
+          grep -q '>Vela Test Waze<' app/src/main/res/values/strings.xml
 
       - name: Build release APK
         run: >
