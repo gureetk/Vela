@@ -15,6 +15,7 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    if: github.ref_name != 'claude/test-before'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,6 +88,74 @@ jobs:
               print(f"::notice::{m}: {n} run, {s} skipped, {f} failed")
           PY
 
+
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      - name: Check the Gradle wrapper
+        # The wrapper jar is the one binary in the repository; this checks it is Gradle's own.
+        uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Fetch obf routing runtime jars
+        # The offline router, from the `obf-runtime` release: this fork's if it has one, else Vela's.
+        run: |
+          mkdir -p core/libs
+          for f in osmand-java.jar osmand-shared-jvm.jar gnu-trove-osmand.jar kxml2-vela.jar; do
+            curl -fSL -o "core/libs/$f" \
+              "https://github.com/${{ github.repository }}/releases/download/obf-runtime/$f" \
+            || curl -fSL -o "core/libs/$f" \
+              "https://github.com/PimpinPumpkin/Vela/releases/download/obf-runtime/$f"
+          done
+          test "$(stat -c%s core/libs/osmand-java.jar)" -gt 10000000
+          test "$(stat -c%s core/libs/osmand-shared-jvm.jar)" -gt 1000000
+          test "$(stat -c%s core/libs/gnu-trove-osmand.jar)" -gt 100000
+          test "$(stat -c%s core/libs/kxml2-vela.jar)" -gt 10000
+
+      - name: Fetch Cronet runtime AAR
+        run: |
+          v=$(sed -n 's/^vela.cronetVersion=//p' gradle.properties)
+          f="app/libs/cronet-$v.aar"
+          mkdir -p app/libs
+          curl -fsSL -o "$f" "https://github.com/${{ github.repository }}/releases/download/cronet-runtime/cronet-$v.aar" \
+          || curl -fsSL -o "$f" "https://github.com/PimpinPumpkin/Vela/releases/download/cronet-runtime/cronet-$v.aar" \
+          || bash scripts/build-cronet-aar.sh "$v" app/libs
+          test "$(stat -c%s "$f")" -gt 10000000
+
+      - name: Fetch TTS runtime AAR
+        run: |
+          mkdir -p app/libs
+          curl -fSL -o app/libs/sherpa-onnx-1.13.3.aar \
+            "https://github.com/${{ github.repository }}/releases/download/tts-runtime/sherpa-onnx-1.13.3.aar" \
+          || curl -fSL -o app/libs/sherpa-onnx-1.13.3.aar \
+            "https://github.com/PimpinPumpkin/Vela/releases/download/tts-runtime/sherpa-onnx-1.13.3.aar"
+          test "$(stat -c%s app/libs/sherpa-onnx-1.13.3.aar)" -gt 50000000
+
+      - name: Draw the pictures
+        # Robolectric draws the car overlay's own code to files. Added here only, so the unit tests and
+        # the APK are the branch as it is.
+        run: |
+          set -o pipefail
+          cp .github/pictures/CarPictures.kt app/src/test/java/app/vela/car/
+          printf '\ndependencies {\n    testImplementation("org.robolectric:robolectric:4.18.1")\n    testImplementation("androidx.test:core:1.7.0")\n}\n' >> app/build.gradle.kts
+          ./gradlew :app:testDebugUnitTest --tests '*CarPictures' --no-daemon --continue -i 2>&1 | grep -vE '^(Build cache|Caching|Task|Skipping|:|Resolve|file or dir)' | tail -150
+
       - name: Upload pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,6 +166,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    if: github.ref_name != 'claude/test-before'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
