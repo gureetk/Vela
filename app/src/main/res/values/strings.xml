@@ -290,6 +290,8 @@
     <string name="settings_speed_display_hint">Your speed and the posted limit while driving, on the phone and on the car screen</string>
     <string name="settings_car_speed">Your speed on the car screen</string>
     <string name="settings_car_speed_hint">Off, the car screen shows the posted limit alone; the car has its own speedometer.</string>
+    <string name="settings_car_tilt">Tilt button on the car screen</string>
+    <string name="settings_car_tilt_hint">Adds a button to the car\'s drive screen that changes the map\'s angle: tilted, tilted less, or flat. The car keeps the angle you pick. Off, the map has its usual tilt.</string>
     <string name="settings_car_lanes">Lane guidance on the car screen</string>
     <string name="settings_car_lanes_hint">Off, the car\'s turn card leaves out the lane arrows, so it does not grow as a turn comes near. The phone still shows them.</string>
     <string name="settings_car_route_bar">Road ahead bar on the car screen</string>

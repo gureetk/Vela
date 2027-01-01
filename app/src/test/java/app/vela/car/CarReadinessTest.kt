@@ -99,6 +99,7 @@ class CarReadinessTest {
             app.vela.R.string.settings_car_lanes,
             app.vela.R.string.settings_car_route_bar,
             app.vela.R.string.settings_car_speed,
+            app.vela.R.string.settings_car_tilt,
             app.vela.R.string.car_phone_map_setting,
         )) {
             assertTrue("$row off", (row to SettingsSection.ANDROID_AUTO) in off)
@@ -110,7 +111,7 @@ class CarReadinessTest {
     }
 
     @Test fun `the car-only switches are found on the Android Auto page and nowhere else`() {
-        for (row in listOf(app.vela.R.string.settings_car_lanes, app.vela.R.string.settings_car_route_bar, app.vela.R.string.settings_car_speed)) {
+        for (row in listOf(app.vela.R.string.settings_car_lanes, app.vela.R.string.settings_car_route_bar, app.vela.R.string.settings_car_speed, app.vela.R.string.settings_car_tilt)) {
             assertEquals("$row", listOf(SettingsSection.ANDROID_AUTO), settingsSearchIndex(carReadiness = false).filter { it.first == row }.map { it.second })
         }
     }

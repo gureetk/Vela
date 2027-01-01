@@ -239,6 +239,7 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.RouteBarPref.init(this) // road-ahead bar on/off, phone and car each
         app.vela.ui.TurnInstructionText.init(this)
         app.vela.ui.CarSpeed.init(this) // the car's speed badge, off by default
+        app.vela.ui.CarTilt.init(this) // the car's tilt button, off by default, and the angle it picked
         app.vela.ui.CarLanes.init(this) // lane guidance on the car's turn card, on by default (issue #866)
         app.vela.ui.LiveReviews.init(this)
         app.vela.ui.ShowReviews.init(this)

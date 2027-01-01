@@ -307,6 +307,17 @@ class ActiveNavCarScreen(carContext: CarContext, private val deps: CarDeps) :
             .addAction(carAction(app.vela.R.drawable.ic_car_recenter) { deps.mapRenderer(carContext).follow() })
             // Overview: the whole remaining route framed, tap again (or recenter) to follow again.
             .addAction(carAction(app.vela.R.drawable.ic_car_overview) { deps.mapRenderer(carContext).toggleOverview() })
+            .apply {
+                // The next map angle, only with the "Tilt button on the car screen" setting on: this
+                // strip stays at two buttons otherwise. It follows the car again, since a panned map
+                // and the overview lie flat and would show nothing change.
+                if (app.vela.ui.CarTilt.button.value) addAction(
+                    carAction(app.vela.R.drawable.ic_car_tilt) {
+                        app.vela.ui.CarTilt.next(carContext)
+                        deps.mapRenderer(carContext).follow()
+                    },
+                )
+            }
             .build()
 
         return NavigationTemplate.Builder()

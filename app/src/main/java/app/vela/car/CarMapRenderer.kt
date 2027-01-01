@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
  * state and overlay code here; the live map takes over the route, the arrows and the pins as
  * style layers and draws the rest in a view over the map.
  *
- * Following, the camera is heading-up and tilted ([CarFraming.NAV_TILT_DEG]) with the arrow low
+ * Following, the camera is heading-up and tilted ([app.vela.ui.CarTilt.deg]) with the arrow low
  * in the view, zoomed by speed, during a drive and once the car is moving with no route (the
  * phone's free-drive follow); north-up, flat and centered while parked with no route, with the
  * phone's "Keep north up" on, and after a pan. The route line is colored by live traffic during a
@@ -833,7 +833,7 @@ class CarMapRenderer(
         if (abs(dc) > 0.3) { if (dt > 0.0) { camBearing = normalizeAngle(camBearing + dc * CarLiveMath.ease(CAM_BEARING_EASE, dt)); moved = true } }
         else if (dc != 0.0) { camBearing = camTarget; moved = true }
         // Zoomed out to a far turn the camera lies flatter, as the phone's does.
-        val tiltTarget = if (headingUp()) app.vela.ui.map.NavFraming.tiltAt(zoomTarget, CarFraming.NAV_TILT_DEG) else 0.0
+        val tiltTarget = if (headingUp()) app.vela.ui.map.NavFraming.tiltAt(zoomTarget, app.vela.ui.CarTilt.deg) else 0.0
         if (abs(tiltTarget - tilt) > 0.05) { if (dt > 0.0) { tilt += (tiltTarget - tilt) * CarLiveMath.ease(TILT_EASE, dt); moved = true } }
         else if (tilt != tiltTarget) { tilt = tiltTarget; moved = true }
         if (abs(zoomTarget - zoom) > 0.004 && dt > 0.0) { zoom += (zoomTarget - zoom) * CarLiveMath.ease(ZOOM_EASE, dt); moved = true }
@@ -1573,12 +1573,12 @@ class CarMapRenderer(
         // pad the view), and a tilted view reaches less ground above a row under its center.
         val belowPx = row - height / 2.0
         val ground = from.distanceTo(target)
-        val solved = app.vela.ui.map.NavFraming.turnZoomFlattening(ground, upPx, height.toDouble(), CarFraming.NAV_TILT_DEG, from.lat, belowPx)
+        val solved = app.vela.ui.map.NavFraming.turnZoomFlattening(ground, upPx, height.toDouble(), app.vela.ui.CarTilt.deg, from.lat, belowPx)
         // The zoom is solved for the tilt the camera is heading for, and the tilt eases in over
         // about two seconds (TILT_EASE). Until it arrives the camera is flatter and shows less road,
         // so where the view tilts up from top-down, about a mile from a freeway turn, the turn slid
         // off the top, under the turn card (#995). Framed for the flatter of the two, it stays in.
-        val raw = if (!solved.isNaN() && tilt < app.vela.ui.map.NavFraming.tiltAt(solved, CarFraming.NAV_TILT_DEG) - TILT_FRAME_SLACK_DEG) {
+        val raw = if (!solved.isNaN() && tilt < app.vela.ui.map.NavFraming.tiltAt(solved, app.vela.ui.CarTilt.deg) - TILT_FRAME_SLACK_DEG) {
             app.vela.ui.map.NavFraming.turnZoom(ground, upPx, height.toDouble(), tilt, from.lat, belowPx)
         } else solved
         // "Turn toward the next turn" (#1122) on: the camera turns toward the maneuver. Off, it
@@ -1587,7 +1587,7 @@ class CarMapRenderer(
         turnYaw = if (toward) app.vela.ui.map.NavFraming.turnYaw(heading, from.bearingTo(target), speed, raw) else 0.0
         val framed = if (toward) raw else app.vela.ui.map.NavFraming.withSide(
             raw, ground, from.bearingTo(target) - heading, area.width() / 2.0 - TURN_MARGIN_PX,
-            minOf(CarFraming.NAV_TILT_DEG, tilt), height.toDouble(), from.lat, belowPx,
+            minOf(app.vela.ui.CarTilt.deg, tilt), height.toDouble(), from.lat, belowPx,
         )
         val out = app.vela.ui.map.NavFraming.withTurn(speed, framed, app.vela.ui.map.NavFraming.turnFloor())
         // The live map asks every display frame: the line goes out once a second there.

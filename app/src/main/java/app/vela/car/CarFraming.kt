@@ -14,6 +14,16 @@ internal object CarFraming {
     /** The drive camera's tilt, the phone's. */
     const val NAV_TILT_DEG = 55.0
 
+    /** The angles the car's tilt button steps through: the drive's, one that looks down more, and
+     *  flat. The first is where a fresh install starts. */
+    val TILTS = listOf(NAV_TILT_DEG, 30.0, 0.0)
+
+    /** The angle of [TILTS] a press of the button goes to from [deg], the first after the last. */
+    fun tiltAfter(deg: Double): Double = TILTS[(TILTS.indexOf(tiltNear(deg)) + 1) % TILTS.size]
+
+    /** The angle of [TILTS] nearest [deg], so a stored value the list no longer has still lands on one. */
+    fun tiltNear(deg: Double): Double = TILTS.minBy { kotlin.math.abs(it - deg) }
+
     /** The following zoom: [ZOOM_NEAR] at rest to [ZOOM_FAR] at [ZOOM_FAR_KMH] and above, a
      *  straight line between. */
     const val ZOOM_NEAR = 17.2

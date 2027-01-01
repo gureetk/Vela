@@ -40,6 +40,25 @@ class CarFramingTest {
         assertTrue(mid < CarFraming.ZOOM_NEAR && mid > CarFraming.ZOOM_FAR)
     }
 
+    @Test fun `the tilt button goes through every angle and back to the drive's own`() {
+        assertEquals(CarFraming.NAV_TILT_DEG, CarFraming.TILTS.first(), 0.0)
+        var deg = CarFraming.NAV_TILT_DEG
+        val seen = CarFraming.TILTS.map { deg.also { deg = CarFraming.tiltAfter(deg) } }
+        assertEquals(CarFraming.TILTS, seen)
+        assertEquals(CarFraming.NAV_TILT_DEG, deg, 0.0)
+        // A stored angle that is no longer one of them still steps from the nearest.
+        assertEquals(CarFraming.NAV_TILT_DEG, CarFraming.tiltNear(60.0), 0.0)
+        assertEquals(CarFraming.tiltAfter(30.0), CarFraming.tiltAfter(33.0), 0.0)
+    }
+
+    @Test fun `the arrow keeps its row at every angle of the button`() {
+        // 200 px under the middle of a 720 px tall map, at each angle.
+        for (deg in CarFraming.TILTS) {
+            val ahead = CarFraming.targetOffset(200.0, 0.0, deg, 720.0).first
+            assertEquals("$deg degrees", 200.0, CarFraming.screenDown(ahead, deg, 720.0), 1e-6)
+        }
+    }
+
     @Test fun `a flat camera draws every point and a tilted one stops well below the screen`() {
         assertEquals(Double.POSITIVE_INFINITY, CarFraming.behindLimitPx(0.0, 720.0), 0.0)
         val limit = CarFraming.behindLimitPx(CarFraming.NAV_TILT_DEG, 720.0)

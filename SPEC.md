@@ -1168,6 +1168,7 @@ the page fills it after load, and a small stub sits beside it.
 | Navigation > Written directions on the turn card | `TurnInstructionText.show`, `turn_instruction_text`, true | off, the turn card (`ManeuverBanner`) keeps the arrow, the distance, the shields and exit tab, and the lanes, and drops the written lines: the road or towns line with the words around it, the sign's streets, the sentence, the arrival's name and address, and the "Then" tab's text, whose arrow stays. Each arrow then carries its step's text as its content description. Rerouting, No signal and the turn ban warning still show, and the voice is unchanged |
 | Android Auto > Your speed on the car screen | `CarSpeed.on`, `car_speed_on`, false | the car's speed badge; off, the limit sign alone. Shown while Navigation > Show speed and speed limit is on |
 | Navigation > Show upcoming speed limit changes | `SpeedDisplay.upcomingOn`, `speed_upcoming_on`, false; `SpeedDisplay.upcomingMeters`, `speed_upcoming_m`, 300 | previews the next speed limit change and distance ahead (100 to 1,000 m) along the active route on the phone and car screen |
+| Android Auto > Tilt button on the car screen | `CarTilt.button`, `car_tilt_button`, false; the angle `car_tilt_deg`, 55 | a button among the drive's map buttons that steps the car map's tilt through 55, 30 and 0 degrees (10.6, The map) |
 | Android Auto > Lane guidance on the car screen | `CarLanes.on`, `car_lanes_on`, true | lanes on the car's turn card and the cluster's step (10.6); the car's settings have the same switch |
 | Android Auto > Road ahead bar on the car screen | `RouteBarPref.carOn`, `car_route_bar_on`, false | the road-ahead strip on the car map (10.6, The map), whatever the phone's switch says |
 | Navigation > Warn before a route with tolls | `TollWarning.on`, `toll_warning`, off | Start asks first on a drive with tolls: avoid them this trip or continue (4.3, Avoids, Toll warning) |
@@ -11694,8 +11695,9 @@ car does not gray Vela out while in gear.
 - Settings > Android Auto (`AndroidAutoSettingsScreen`) is on the Settings list on every phone.
   Its settings are the switches that change only the car screen, under "Car screen": "Lane
   guidance on the car screen" (`CarLanes`), "Road ahead bar on the car screen"
-  (`RouteBarPref.carOn`) and "Your speed on the car screen" (`CarSpeed`, shown while Navigation >
-  "Show speed and speed limit" is on, which governs the car's badge too); then, under "On the
+  (`RouteBarPref.carOn`), "Your speed on the car screen" (`CarSpeed`, shown while Navigation >
+  "Show speed and speed limit" is on, which governs the car's badge too) and "Tilt button on the
+  car screen" (`CarTilt`); then, under "On the
   phone", "Show the map on the phone too" (`CarPhoneMap`, The phone while a car is connected,
   below). A setting that changes the phone and the car together stays on its own page: the speed
   display, upcoming limits, the route line, turn arrows, "Road behind you", the arrow, the road
@@ -12003,7 +12005,10 @@ car does not gray Vela out while in gear.
   dot, and the line ahead in the phone's paused lavender while the drive is paused.
 - Map action strips: recenter, zoom in, zoom out on the landing map; overview (re-frame the
   selected route), zoom in, zoom out on the preview; recenter and an overview toggle
-  (`toggleOverview`, exempt from the pan auto-recenter) on the drive. The drive's top strip is
+  (`toggleOverview`, exempt from the pan auto-recenter) on the drive, and after them the tilt
+  button while its setting is on (`CarTilt.button`, off by default). A press takes the next angle
+  and follows the car again, since a panned map and the overview lie flat. The car library throws
+  on a fifth action in a map strip. The drive's top strip is
   the voice button and End, as on Google's car screen: pausing and adding stops are on the
   phone, and a pinch zooms where the unit takes one. End is a plain round button, not the strip's
   primary action: in the compact layout the host sets the primary action beside its trip card,
@@ -12416,7 +12421,7 @@ The map:
   (`DRIVE_SPEED_TAU_S` 1 s) past `DRIVE_LATCH_MPS` (2.5) with a course known. The latch holds
   through a stop and lets go when the follow ends (a pan, a zoom button, the overview); recenter
   sets it again at once when the car is already moving. Heading-up, the camera bearing is the
-  heading, the tilt is `CarFraming.NAV_TILT_DEG` (55) and the arrow sits at `PUCK_DOWN` (0.86) of
+  heading, the tilt is `CarTilt.deg` and the arrow sits at `PUCK_DOWN` (0.86) of
   the visible area's height, as low as Google Maps keeps its car on the same screen (about 0.9 at
   1280 by 720, drive and landing alike), so more of the road ahead shows. In a drive with the road
   pill on, the arrow rises off that row to leave the pill room under it, down to the corner area's
@@ -12431,6 +12436,11 @@ The map:
   and 16 px at 1920 by 720 and 240 dpi (618 px); at 1280 by 720 and 160 dpi and 720 by 825 and
   120 dpi it keeps its row and the pill its level place. The room is kept for the whole drive, whether a road name is known or not, so the arrow
   does not move when one comes and goes. Otherwise the view is north-up, flat and centered on the arrow.
+- `CarTilt.deg` is `CarFraming.NAV_TILT_DEG` (55), or with the tilt button on the angle it last
+  picked of `CarFraming.TILTS` (55, 30, 0), kept across drives (`car_tilt_deg`) and used on the
+  landing and in a free drive too. The turn framing solves for it and the zoom still flattens it.
+  The arrow's row is the same at every angle. With the button off the angle is 55 whatever was
+  picked, so no picked angle is left with no button to change it.
 - Zoom follows speed whenever the view follows a moving car, drive or not: `CarFraming.navZoom`,
   `ZOOM_NEAR` (17.2) at rest to `ZOOM_FAR` (15.0) at `ZOOM_FAR_KMH` (110) and above, a straight
   line between. In a drive with the phone's "Zoom to the next turn" on, the zoom is the lesser of

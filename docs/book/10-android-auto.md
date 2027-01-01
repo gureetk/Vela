@@ -440,7 +440,8 @@ zoom 0). The 256 px figure doubles the offset and drops the arrow off the bottom
 The view is heading-up when it follows the car: during a drive, on the map-only landing parked
 or moving, and with no route elsewhere (the list card included) once the smoothed speed passes
 `DRIVE_LATCH_MPS` (2.5 m/s) with a course known. The latch holds through a red light and lets go when the follow ends.
-Heading-up, the camera turns onto the arrow's heading, tilts to 55 degrees and puts the arrow
+Heading-up, the camera turns onto the arrow's heading, tilts to 55 degrees (or the angle the tilt
+button picked, with that button on) and puts the arrow
 `PUCK_DOWN` (0.86) of the way down, about where Google Maps keeps its car, so more road shows
 ahead. In a drive on a short screen the arrow rises just enough to leave the road pill room
 under it, never above 0.80 of the way down, where Google's car sits on an 800 by 480 screen.
@@ -603,6 +604,8 @@ only and off, as the phone's speaker button does, and its glyph is the mode: a s
 crossed-out speaker. A faster-route offer that saves a minute or more goes first, beside the
 voice button rather than in its place, so the car can always mute. The other buttons are icons, because the host draws a titled action as a text pill across the map. End is
 red and carries the primary flag. The host throws on a background color on any other action.
+The map's own buttons are recenter and the overview. Settings > Android Auto > "Tilt button on the
+car screen", off by default, adds a third that changes the map's angle: 55 degrees, 30, flat.
 Android Auto also draws an X on the arrival estimate card, and it ends the drive as End does,
 through the host's `onStopNavigation` (below). The host draws it for the car app library at
 1.8.0-rc01 (car API 8), and drew none at 1.4.0 (car API 7).

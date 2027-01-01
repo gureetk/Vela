@@ -186,6 +186,8 @@ Settings > Android Auto on the phone holds the switches that change only the car
 - "Your speed on the car screen" (off by default), since the car has its own speedometer. It
   shows while "Show speed and speed limit" is on under Settings > Navigation, which turns the
   speed and the limit off on both screens.
+- "Tilt button on the car screen" (off by default) adds a button to the drive screen that changes
+  the map's angle: tilted, tilted less, or flat. The car keeps the angle you pick.
 
 "Show the map on the phone too", under "On the phone", keeps the phone's map while the car shows
 Vela. Settings that change the phone and the car together, such as the route line, the turn

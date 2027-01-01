@@ -97,6 +97,14 @@ internal fun AndroidAutoSettingsScreen(onBack: () -> Unit) {
                     hint = stringResource(R.string.settings_car_speed_hint),
                 )
             }
+            // A button that changes the map's angle on the drive screen (CarTilt), off by default.
+            GroupDivider()
+            ToggleRow(
+                label = stringResource(R.string.settings_car_tilt),
+                checked = app.vela.ui.CarTilt.button.value,
+                onCheckedChange = { app.vela.ui.CarTilt.setButton(context, it) },
+                hint = stringResource(R.string.settings_car_tilt_hint),
+            )
         }
         // The phone's map while a car screen is up (CarPhoneMap), off by default.
         SettingsGroup(title = stringResource(R.string.car_phone_group)) {

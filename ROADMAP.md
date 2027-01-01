@@ -1053,6 +1053,9 @@ Each says what a check would look at. Take one off the list when it has been see
   the arrow and the sign stayed clear of the host's cards, the map buttons and the road pill. Not
   seen on a real head unit: a check would look at whether the sign reads at a glance on a 120 dpi
   screen.
+- The car's tilt button (`CarTilt`, SPEC 10.6), behind its setting: the angles' arithmetic is
+  unit-tested. Look for the map easing between 55, 30 and 0 degrees with the arrow keeping its
+  row, on the live map and on snapshots, with Zoom to the next turn on, and after a restart.
 - The car map's corner pieces in the visible part of the stable area (SPEC 10.6,
   `CarLiveMath.cornerArea`): the credit out from under Gearslip's trip card, the badge and pill
   moved up off the credit. Seen in Gearslip's car preview on an emulator with its cards on the

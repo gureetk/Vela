@@ -459,6 +459,7 @@ private val SEARCH_INDEX: List<Pair<Int, SettingsSection>> = listOf(
     R.string.settings_car_lanes to SettingsSection.ANDROID_AUTO,
     R.string.settings_car_route_bar to SettingsSection.ANDROID_AUTO,
     R.string.settings_car_speed to SettingsSection.ANDROID_AUTO,
+    R.string.settings_car_tilt to SettingsSection.ANDROID_AUTO,
     R.string.car_phone_map_setting to SettingsSection.ANDROID_AUTO,
     // Search
     R.string.settings_voice_search_toggle to SettingsSection.SEARCH,
