@@ -134,6 +134,15 @@ class CarPictures {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
         assertTrue("$name is blank", px.toSet().size > 20)
+        // What was drawn where, in words.
+        fun f(n: String) = (r.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(r) as android.graphics.RectF).let { "${it.left.toInt()},${it.top.toInt()},${it.right.toInt()},${it.bottom.toInt()}" }
+        fun box(color: Int): String {
+            var l = w; var t = h; var rr = -1; var b = -1
+            for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] == color) { l = minOf(l, x); t = minOf(t, y); rr = maxOf(rr, x); b = maxOf(b, y) }
+            return if (rr < 0) "none" else "$l,$t,$rr,$b"
+        }
+        val corner = proj.toScreen(at(0.0, 1000.0).lat, lng0)
+        File(dir, "facts.txt").appendText("$name map=${w}x$h arrow=${f("puckBox")} roadpill=${f("roadPillRect")} corner=${corner?.x?.toInt()},${corner?.y?.toInt()} bubbleblue=${box(0xFF1A66D9.toInt())} stopred=${box(0xFFD32F2F.toInt())} housing=${box(0xFF263238.toInt())} mapglyphs=${r.corridor().size}\n")
     }
 
     @Test fun tall() = picture("tall-light", 1000, 1600, 130.0)
