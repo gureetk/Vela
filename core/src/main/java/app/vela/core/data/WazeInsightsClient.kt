@@ -2,12 +2,14 @@ package app.vela.core.data
 
 import app.vela.core.model.LatLng
 import app.vela.core.util.S2Cell
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +27,9 @@ import java.util.zip.GZIPInputStream
  *    shard (`wig-am.waze.com`, `wig-il.waze.com`, or `wig-row.waze.com`).
  * 3. `com.waze.auth.AuthService/getToken` on the shard returns `Authorization: Waze <token>`.
  * 4. `waze.insightsserving.InsightsServingExternal/getInsightsTile` per S2 level-10 cell token.
+ *
+ * Nothing is sent, the guest registration included, unless [allowed] says so ([client] asks it
+ * before every request).
  */
 object WazeInsightsClient {
     private const val DISCOVERY_HOST = "mobile.wazeapis.com"
@@ -92,7 +97,11 @@ object WazeInsightsClient {
     /** Callback notified on the calling thread whenever tokens/session update so :app can persist. */
     @Volatile var onSessionChanged: ((SessionSnapshot) -> Unit)? = null
 
-    @Volatile private var grpcHttp: OkHttpClient? = null
+    /** Whether Waze may be asked at all: the app answers with its "Live Waze alerts" switch. False
+     *  until the app sets it, so a caller that runs before the settings are read sends nothing. */
+    @Volatile var allowed: () -> Boolean = { false }
+
+    @Volatile private var grpcHttp: Pair<OkHttpClient, OkHttpClient>? = null
 
     fun hasCredentials(): Boolean =
         username.isNotBlank() && (password.isNotBlank() || refreshToken.isNotBlank())
@@ -172,6 +181,7 @@ object WazeInsightsClient {
         north: Double,
         east: Double,
     ): List<WazePoliceAlert>? {
+        if (!allowed()) return null
         val http = client(baseHttp)
         if (!hasCredentials() && !ensureGuestCredentials(http)) return null
 
@@ -234,12 +244,14 @@ object WazeInsightsClient {
     }
 
     private fun client(base: OkHttpClient): OkHttpClient =
-        grpcHttp ?: base.newBuilder()
+        grpcHttp?.takeIf { it.first === base }?.second ?: base.newBuilder()
             .callTimeout(15, TimeUnit.SECONDS)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            // First in line, so a fetch under way stops at its next request when the switch goes off.
+            .apply { interceptors().add(0, Interceptor { if (allowed()) it.proceed(it.request()) else throw IOException("Waze alerts are off") }) }
             .build()
-            .also { grpcHttp = it }
+            .also { grpcHttp = base to it }
 
     private fun notifySession() {
         onSessionChanged?.invoke(snapshot())

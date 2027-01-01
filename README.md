@@ -187,8 +187,8 @@ repository are published as a searchable site at
   severity-colored road lines) across the map, route picker, road-ahead bar, and
   Android Auto, with spoken heads-up warnings and customizable trigger distances
   in meters (dynamic speed-scaled, 200–1500 m, or custom) in Settings → Waze
-  crowd alerts (map display on by default; closure voice warnings on by default,
-  other spoken categories off by default).
+  crowd alerts (off by default; once on, closures are spoken and other categories
+  are not).
 - **Vela Voice.** Spoken directions from a neural voice that runs on the phone,
   and a mic that transcribes your search on the phone too. Nothing you say goes
   to a speech service.

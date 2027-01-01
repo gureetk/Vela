@@ -99,8 +99,12 @@ private class CarMoreSettingsScreen(carContext: CarContext) : Screen(carContext)
             )
             list.addItem(
                 toggleRow(app.vela.R.string.car_setting_evade_police, app.vela.ui.WazeAlertsPrefs.evadePoliceEffective()) { on ->
+                    // Waze stays off until its own switch above turns it on.
+                    if (on && !app.vela.ui.WazeAlertsPrefs.masterOn.value) {
+                        androidx.car.app.CarToast.makeText(carContext, carContext.appString(app.vela.R.string.car_evade_needs_waze), androidx.car.app.CarToast.LENGTH_LONG).show()
+                        return@toggleRow
+                    }
                     if (on) {
-                        if (!app.vela.ui.WazeAlertsPrefs.masterOn.value) app.vela.ui.WazeAlertsPrefs.setMaster(carContext, true)
                         if (!app.vela.ui.WazeAlertsPrefs.policeOn.value) app.vela.ui.WazeAlertsPrefs.setPolice(carContext, true)
                     }
                     app.vela.ui.WazeAlertsPrefs.setEvadePolice(carContext, on)

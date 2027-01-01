@@ -16,7 +16,7 @@ Settings > Navigation > Cameras has the switches. All but the first are off by d
   cameras builds routes on the streets beside the cameras.
 - Plate camera heads-up shows a card. Say when a plate camera is ahead says "License plate
   camera ahead", or "cameras" for a group.
-- Waze crowd alerts (Settings > Waze crowd alerts, map display on by default): live badges for
+- Waze crowd alerts (Settings > Waze crowd alerts, off by default): live badges for
   police (and camera subtypes), accidents, road hazards (with dedicated pothole icon), road closures,
   and traffic jams (plus severity-colored jam polylines on the map), per-category summaries on candidate
   routes, matching badges on the road-ahead bar and Android Auto, and per-category spoken warnings

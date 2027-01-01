@@ -10,7 +10,8 @@ import app.vela.core.data.WazeInsightsClient
  * Supports granular toggles for individual alert categories and spoken warnings.
  */
 object WazeAlertsPrefs {
-    val masterOn = mutableStateOf(true)
+    /** "Live Waze alerts". Off by default: with it off, [WazeInsightsClient] sends nothing. */
+    val masterOn = mutableStateOf(false)
 
     // Category toggles
     val policeOn = mutableStateOf(true)
@@ -29,7 +30,7 @@ object WazeAlertsPrefs {
 
     fun init(context: Context) {
         val p = prefs(context)
-        masterOn.value = p.getBoolean(KEY_MASTER, true)
+        masterOn.value = p.getBoolean(KEY_MASTER, false)
         policeOn.value = p.getBoolean(KEY_POLICE, true)
         evadePoliceOn.value = p.getBoolean(KEY_EVADE_POLICE, false)
         accidentsOn.value = p.getBoolean(KEY_ACCIDENTS, true)
@@ -43,6 +44,7 @@ object WazeAlertsPrefs {
         closuresWarnOn.value = p.getBoolean(KEY_CLOSURES_WARN, true)
         jamsWarnOn.value = p.getBoolean(KEY_JAMS_WARN, false)
 
+        WazeInsightsClient.allowed = { masterOn.value && !GoogleFree.on.value }
         val auth = authPrefs(context)
         val installId = auth.getString(KEY_WAZE_INSTALL, "") ?: ""
         if (auth.getBoolean(KEY_WAZE_IS_GUEST, false)) {

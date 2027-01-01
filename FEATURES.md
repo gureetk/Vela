@@ -389,8 +389,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   guest session and random app-generated install ID (no user login, no GPS trail, and no driving
   telemetry) across the map, route chooser, road-ahead bar, and Android Auto, with real-time
   polling, category filters, and per-category spoken navigation warnings. Turning off "Live Waze alerts"
-  or enabling "Use Vela without Google" stops all requests to Waze. Map display and road-closure
-  voice warnings are on by default; other spoken alert categories are off by default. An opt-in
+  or enabling "Use Vela without Google" stops all requests to Waze. The alerts are
+  off by default. Once on, road-closure voice warnings are on; other spoken alert categories are off by default. An opt-in
   "Evade police" setting, route chip, and mid-drive option (off by default) re-ranks alternates,
   tries side streets and upstream exits around reported police stops, and offers live bypass
   detours when a new police report appears ahead mid-drive.

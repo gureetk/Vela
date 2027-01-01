@@ -1234,6 +1234,7 @@
     <string name="car_setting_more">More settings</string>
     <string name="car_setting_avoid_cameras">Avoid surveillance cameras</string>
     <string name="car_setting_waze_alerts">Waze crowd alerts</string>
+    <string name="car_evade_needs_waze">Turn on Waze crowd alerts first</string>
     <string name="car_setting_evade_police">Evade police</string>
     <string name="car_location_title">Allow location</string>
     <string name="car_location_body">Vela needs it to show where you are and give directions</string>

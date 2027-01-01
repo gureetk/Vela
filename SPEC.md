@@ -69,7 +69,7 @@ GrapheneOS and other ROMs with no GMS. License GPLv3. Distribution is F-Droid an
 | Traffic controls (lights, stops, crossings, humps) | Per-region road-features bake, Overpass only where no region exists | No | Yes |
 | Posted speed limits | Downloaded `.obf` routing region offline, or streamed `maxspeed-overlays` PMTiles online (`StreamedSpeedLimit`) | No | With a downloaded `.obf` region |
 | Surveillance and speed cameras | Bundled and hosted DeFlock dataset; OSM speed cameras | No | Yes |
-| Road alerts (police, accidents, hazards, closures, jams) | Waze Insights tile gRPC (`InsightsServingExternal/getInsightsTile` via automatic guest session), map display on by default | No | No |
+| Road alerts (police, accidents, hazards, closures, jams) | Waze Insights tile gRPC (`InsightsServingExternal/getInsightsTile` via automatic guest session), off by default | No | No |
 | Fuel prices on gas stations | US: Google's search reply. UK: the government's Fuel Finder, trimmed and hosted on the `fuel-gb` release (5.8) | US: in the search. UK: no | UK: the last file downloaded |
 | Bridge openings (Netherlands) | NDW open data, `planningsfeed_brugopeningen` | No | No |
 | Transit boards and stop icons | Transitous (open GTFS + GTFS-Realtime); a Google-listed stop Transitous does not cover falls back to the stop's Google page | Only as the fallback | Last board seen, cached areas |
@@ -5855,7 +5855,7 @@ since a cluster's centroid sits in the junction's middle. The corridor fetch is 
   is ignored: the feed keeps some that were never closed. The alert is the card for 6 s, the voice
   (a chime in Alerts only, like the camera alerts) and a car toast. A recorded-trip replay asks
   nothing.
-- Crowdsourced road alerts (`WazePoliceAlerts` + `WazeInsightsClient`, on by default, pref `waze_alerts_master_on`):
+- Crowdsourced road alerts (`WazePoliceAlerts` + `WazeInsightsClient`, off by default, pref `waze_alerts_master_on`; `WazeInsightsClient.allowed` holds back every request, guest registration included, while it is off):
   viewport queries resolve the regional Waze gRPC gateway (`wig-am.waze.com`, `wig-il.waze.com`, or
   `wig-row.waze.com`) via `ConfigurationDiscoveryService/GetEnvironmentDiscovery` on `mobile.wazeapis.com`
   using the midpoint lat/lng (`* 1e6`) cached per `2°` bucket, then call
@@ -13413,7 +13413,7 @@ Regressing one of these blocks a release.
   (`MapViewModel.TRIP_AUTO_CLEAR`), both on, written on Continue; the second shows only while
   the first is on.
 - While "Use Google" is selected on the same page, `WazeChoices` offers "Show live Waze alerts"
-  (on by default, written to `WazeAlertsPrefs.masterOn` on Continue; "No Google" disables Waze alerts
+  (off by default, written to `WazeAlertsPrefs.masterOn` on Continue; "No Google" disables Waze alerts
   via `NoGoogle`). Installs from before it keep `trip_recording_on` as it was and read
   `trip_auto_clear` as off, so no saved drive is deleted on update. With it on,
   `TripStore.pruneExpired` deletes drives whose file was last written more than
