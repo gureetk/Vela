@@ -11969,18 +11969,23 @@ car does not gray Vela out while in gear.
   draws its lanes only within the phone's speed-scaled gate (`TurnCard.laneShowM`: `LANE_SHOW_M`,
   800 m, or 30 s of travel at the speed the car map shows, `CarMapRenderer.shownSpeedMps`, about
   1 km at 75 mph), so the two cards in one car change together. The road you are on is a pill the car map
-  draws centered on the bottom of the corner area (the visible part of the stable area, below), under the
-  arrow, as Google's car map names the road under its car (`drawRoadName`, `CarRoadName`: the phone
-  pill's `roadLabelAt` rule, shortened, white or #303134 by day or night, off when the phone's road
-  label is off). Its bottom is `PILL_LEVEL` (33 px) times the overlay scale up, level with the speed
-  badge. Where that would touch the arrow's square (`PUCK_PX` at the overlay scale and the Arrow size,
-  centered on the arrow's point: the flat arrow's box at any tilt, and a 3D model's box), it drops
-  to `PILL_GAP` (8 px) under the square, down to `PILL_MIN` (4 px) off the bottom
-  (`CarLiveMath.pillUnderBottom`), and a drive's arrow row leaves it that room (The map, below).
-  Tested against the square, the pill keeps its place while the tilt eases. Where it still does
-  not fit, or the credit would push it back up onto the arrow, and it touches the drawn arrow, it
-  moves to the side of the arrow with more room. Street names can end in an ellipsis. A route number can
-  shift left of center, up to the 16 px margin, to fit whole without covering the speed corner.
+  hangs under the arrow, as Google's car map names the road under its car (`drawRoadName`, `CarRoadName`:
+  the phone pill's `roadLabelAt` rule, shortened, white or #303134 by day or night, off when the phone's
+  road label is off). It is centered on the place the following view keeps the arrow at (`arrowSpot`: the
+  middle of the visible area, on the arrow's row, or its center in a north-up view), not on the arrow as
+  drawn, which the route's line moves by a few pixels. Its top is `PILL_GAP` (8 px) times the overlay scale
+  under the arrow's square (`PUCK_PX` at the glance scale and the Arrow size: the flat arrow's box at any
+  tilt, and a 3D model's box), so it holds still while the tilt eases, and its bottom goes down to
+  `PILL_MIN` (4 px) off the corner area's bottom (`CarLiveMath.pillUnderArrow`); a drive's arrow row
+  leaves it that room (The map, below). It may reach `minX` and `openX`, 27 px times the scale inside the
+  corner area, equally far each side of the arrow. Where its row comes down to the speed corner
+  (`SPEED_TOP`, 125 px times the glance scale) it stops at the room kept for the corner, and beside the
+  road ahead bar at the bar.
+  While the view does not follow the car (a pan, the overview), and on a map too short for it or with the
+  credit in its way, the pill is centered on the bottom of the corner area (the visible part of the stable
+  area, below), `PILL_LEVEL` (33 px) times the overlay scale up, level with the speed badge. Where it
+  touches the drawn arrow there, it moves to the side of the arrow with more room. Street names can end in
+  an ellipsis. A route number can shift off center to fit whole without covering the speed corner.
   At either position the pill can close the gap between a known route prefix and its number,
   then show one complete sign from a list of known signs. A signed direction stays separate
   from a letter in the number (`I-35 W`, `I-35W`). A ref that still does not fit is left out.
@@ -12211,9 +12216,19 @@ The map:
   turned and pitched with the map. The lights and stop signs are symbols sized by zoom stops from
   `controlGlyphPx` (`CarLiveMath.glyphSizeStops`) and the other furniture circles, all from z13.5.
   Style images are added at 160 dpi, which MapLibre reads as one pixel per pixel.
-- The puck, the preview's time bubbles, the result pins, the speed badge and limit sign, the road
-  pill and the credit are an overlay view over the map, drawn by the snapshot path's canvas code
-  with the map's projection and `FrontClip`.
+- The puck, the preview's time bubbles, the result pins, the turn bubble, the speed badge and limit
+  sign, the road pill and the credit are an overlay view over the map, drawn by the snapshot path's
+  canvas code with the map's projection and `FrontClip`.
+- A drive's next turn has the phone's bubble at its corner, naming the street it enters, with the
+  turn's light or stop sign in it (`CarTurnBubble`; the corner, the side it reaches and the sign are
+  4.9's, `turnCalloutFor`, `turnCalloutSide`). The name is shortened like the car's other names. The
+  callout is `turnCardBitmap` at the overlay scale over `CarScale.UNIT` px a dp, 17.6 px text at
+  160 dpi, with the white frame whether or not there is a sign. It is under the arrow and the corner
+  pieces, and the corridor's own glyph for that sign is left out while the turn is the next one. It
+  shows while the corner is inside the visible area and stays whole there (`CarLiveMath.bubbleAt`): a
+  corner less than the bubble's height under the top edge has it a little low. None off the route, in
+  the overview, or with the `carTurnBubble` dial at 0. The live overlay draws again when the tail has
+  moved 0.3 px, so a corner out of view costs one projection a frame.
 - A drive hides the basemap's road numbers (`MapLayerOrder.BASEMAP_SHIELDS`) and draws the driven
   road's own along the route, the phone's rule (6.3, Vela's basemap layers: `RouteShields`, one
   every 1,600 m), with the phone's shield images (`RoadShields.images`) at the overlay scale, from
@@ -12434,7 +12449,7 @@ The map:
   with the normal arrow, 417 px with the XL one), it keeps its row and the pill goes beside it.
   On Gearslip's preview the arrow rises 11 px at 800 by 480 and 160 dpi (a 412 px visible area)
   and 16 px at 1920 by 720 and 240 dpi (618 px); at 1280 by 720 and 160 dpi and 720 by 825 and
-  120 dpi it keeps its row and the pill its level place. The room is kept for the whole drive, whether a road name is known or not, so the arrow
+  120 dpi it keeps its row. The room is kept for the whole drive, whether a road name is known or not, so the arrow
   does not move when one comes and goes. Otherwise the view is north-up, flat and centered on the arrow.
 - `CarTilt.deg` is `CarFraming.NAV_TILT_DEG` (55), or with the tilt button on the angle it last
   picked of `CarFraming.TILTS` (55, 30, 0), kept across drives (`car_tilt_deg`) and used on the
@@ -12962,6 +12977,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `carNoRouteAlerts` | 1 | switch | remote+adb | `DriveAlerts.kt` | the speeding and camera alerts run from the fixes with a car screen up and no route, as in driving mode (4.7, Alerts from the fixes); 0 runs them in driving mode only |
 | `carQueryIntents` | 1 | switch | remote+adb | `SearchCarScreen.kt` | car search reads "navigate to X", "take me home" and filler words as the phone's search does (9.5, 10.6); 0 searches the text as said |
 | `carReadiness` | 0 | switch | adb-only | `CarReadiness.kt` | turns on the Android Auto readiness page and card, built and not shipped (10.6); read once per process |
+| `carTurnBubble` | 1 | switch | remote+adb | `CarMapRenderer.kt` | the bubble on the car map naming the street the next turn enters (10.6, The map); 0 draws none and the corner keeps its light or stop sign. Read every frame |
 | `carVoiceHandoff` | 1 | switch | remote+adb | `CarVoiceHandoff.kt` | the spoken lines and chimes go to a car app that takes them (Gearslip's map voice service) for the car's directions channel, and that app's own spoken turns stay quiet (10.6, Voice through the car app); 0 leaves the car app to speak the turns |
 | `cjkSpeechCps` | 5 (`CJK_SPEECH_CPS`) | 2 to 20 | remote+adb | `NavStrings.kt` | characters a second a Chinese or Japanese line is taken to be said at, for the engine's "over before the turn" tests (4.6, Guidance); 13 measures it as an alphabet |
 | `cookieLog` | 0 | switch | adb-only | `CronetTransport.kt` | logs (`VelaCookies`) each Google request's Cookie header by count and bytes, each cookie's name and value length, the reply's status and the cookies it set; never a value (3.6, Sessions) |
@@ -13244,7 +13260,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `turnBansOff` | 0 | switch | adb-only | `VelaApp.kt` | keeps Google's turns where both open routers find them banned (`TurnBans`); read at launch |
 | `turnBanSpliceMaxM` | 1500 (`SPLICE_MAX_EXTRA_M`) | none | adb-only | `VelaApp.kt` | meters a way round may add before it replaces a banned turn; read at launch |
 | `turnCardGlyphDp` | 16 (`TURN_CARD_GLYPH_DP`) | 10 to 18 | adb-only | `VelaMapView.kt` | the light's housing or the stop sign's red field in the turn's street callout, dp, its white ring and outline on top; read when the callout is drawn |
-| `turnCardScale` | 1.3 (`TURN_CARD_SCALE`) | 0.8 to 1.8 | remote+adb | `VelaMapView.kt` | the size of the turn's street callout with a light or stop sign, name and sign included, against the plain blue bubble (4.9, Street callouts); read when the callout is drawn |
+| `turnCardScale` | 1.3 (`TURN_CARD_SCALE`) | 0.8 to 1.8 | remote+adb | `VelaMapView.kt`, `CarTurnBubble.kt` | the size of the turn's street callout with a light or stop sign, name and sign included, against the plain blue bubble (4.9, Street callouts), and of the car map's turn bubble (10.6); read when the callout is drawn |
 | `turnDeclutter` | 1 | switch, not 0 | adb-only | `VelaMapView.kt` | 0 never hides layers in turns or gestures, for A/B; read once per drive |
 | `turnZoomMin` | 12 (`ZOOM_TURN_MIN`) | 8 to 15.5 | remote+adb | `NavFraming.kt` | floor of Zoom to the next turn when the user picked none; read every frame (4.7) |
 | `ukEnglish` | 1 | switch | remote+adb | `RegionRules.kt` | on a phone whose region is GB, English says yards and "a quarter of a mile", the card and the car show yards, and a numbered exit is said as its junction (4.6); 0 says feet and exits as in the US |

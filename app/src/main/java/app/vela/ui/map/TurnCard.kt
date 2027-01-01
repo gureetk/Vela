@@ -66,10 +66,11 @@ internal const val TURN_CARD_SHADOW_ROOM_DP = 7f
  * dark one ([dark]), with a soft dark shadow around it. The image keeps
  * [TURN_CARD_SHADOW_ROOM_DP] of clear room on every side for the shadow. Every size of the callout
  * itself (pill, name, sign, gaps, tail) is multiplied by [scale]; the room and the tip's place are
- * not.
+ * not. With no [control] there is no tile, only the frame around the pill: the car map's bubble for
+ * a turn with no light or stop sign ([app.vela.car.CarTurnBubble]).
  */
 internal fun turnCardBitmap(
-    label: String, control: String, side: String, rtl: Boolean, dark: Boolean, d: Float,
+    label: String, control: String?, side: String, rtl: Boolean, dark: Boolean, d: Float,
     textDp: Float, maxEm: Float, tailDp: Float, glyphDp: Float = TURN_CARD_GLYPH_DP, scale: Float = 1f,
 ): Bitmap {
     // The callout's body at [scale]; the shadow's room and the tail tip's place stay at [d], so the
@@ -95,7 +96,7 @@ internal fun turnCardBitmap(
     val glyph = glyphDp * s
     // The sign's square is as wide as the outlined stop sign; a light stands in its middle.
     val box = glyph * STOP_OUTLINED / STOP_FIELD
-    val tileW = (TURN_CARD_EDGE_GAP_DP + TURN_CARD_PILL_GAP_DP) * s + box
+    val tileW = if (control == null) m else (TURN_CARD_EDGE_GAP_DP + TURN_CARD_PILL_GAP_DP) * s + box
     val room = TURN_CARD_SHADOW_ROOM_DP * d
     val frame = RectF(room, room, room + tileW + pillW + m, room + pillH + 2 * m)
     val tip = frame.bottom + TURN_CARD_TAIL_DP * s
@@ -134,6 +135,8 @@ internal fun turnCardBitmap(
     c.translate(pill.left + TURN_CARD_PAD_DP * s + (textW - text.width) / 2f, pill.top + (pillH - text.height) / 2f)
     text.draw(c)
     c.restore()
+
+    if (control == null) return bmp
 
     // The sign, centered on a square as wide as it is tall, the edge gap from the frame's end.
     val cx = if (tileLeft) frame.left + TURN_CARD_EDGE_GAP_DP * s + box / 2 else frame.right - TURN_CARD_EDGE_GAP_DP * s - box / 2

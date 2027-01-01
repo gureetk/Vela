@@ -100,15 +100,49 @@ internal object CarLiveMath {
         }
     }
 
+    /** Where the road pill hangs under the arrow ([pillUnderArrow]): its middle and its bottom, and
+     *  how far it may reach to either side. */
+    data class PillSpot(val centerX: Float, val bottom: Float, val minX: Float, val maxX: Float) {
+        /** The widest a pill centered on the arrow can be. */
+        val width: Float get() = 2f * minOf(centerX - minX, maxX - centerX)
+    }
+
     /**
-     * The road pill's bottom when it sits under the arrow: [levelBottom], level with the speed
-     * badge, when that leaves [gap] under the arrow's square (centered on [arrowY], [arrowHalf]
-     * each way), else lower, just clear of it. NaN when a pill [pillH] tall would have to go below
-     * [lowBottom] to clear it.
+     * The road pill's place under the arrow, whose middle the following view keeps at ([arrowX],
+     * [arrowY]): [pillH] tall, [gap] under the arrow's square ([arrowHalf] each way), on the arrow's
+     * column. It may reach from [minX] to [openX], or only to [cornerX] where its row comes within
+     * [gap] of the speed corner, whose top is [cornerTop]. Null when it would go below [lowBottom],
+     * or when the arrow's column is not between its limits.
      */
-    fun pillUnderBottom(arrowY: Float, arrowHalf: Float, gap: Float, pillH: Float, levelBottom: Float, lowBottom: Float): Float {
-        val bottom = maxOf(levelBottom, arrowY + arrowHalf + gap + pillH)
-        return if (bottom <= lowBottom) bottom else Float.NaN
+    fun pillUnderArrow(
+        arrowX: Float, arrowY: Float, arrowHalf: Float, gap: Float, pillH: Float, lowBottom: Float,
+        minX: Float, openX: Float, cornerX: Float, cornerTop: Float,
+    ): PillSpot? {
+        val bottom = arrowY + arrowHalf + gap + pillH
+        val maxX = if (bottom > cornerTop - gap) cornerX else openX
+        return if (bottom > lowBottom || arrowX <= minX || arrowX >= maxX) null else PillSpot(arrowX, bottom, minX, maxX)
+    }
+
+    /** A move of [px] on the screen toward compass direction [towardDeg] on a map turned to
+     *  [bearingDeg]: right and down. */
+    fun nudge(towardDeg: Double, bearingDeg: Double, px: Double): Pair<Float, Float> {
+        val r = Math.toRadians(towardDeg - bearingDeg)
+        return (kotlin.math.sin(r) * px).toFloat() to (-kotlin.math.cos(r) * px).toFloat()
+    }
+
+    /**
+     * The left and top of a turn bubble [w] by [h] (its tail included) whose tail's tip goes at
+     * ([tipX], [tipY]): the tail is [tail] in from the end the bubble reaches from ([side],
+     * [app.vela.ui.map.TurnCallout]), or under its middle. Held inside [area] (left, top, right,
+     * bottom), so a corner just under the top of the map shows the whole name, a little low.
+     */
+    fun bubbleAt(tipX: Float, tipY: Float, w: Float, h: Float, tail: Float, side: String, area: FloatArray): Pair<Float, Float> {
+        val left = when (side) {
+            app.vela.ui.map.TurnCallout.RIGHT -> tipX - tail
+            app.vela.ui.map.TurnCallout.LEFT -> tipX - w + tail
+            else -> tipX - w / 2f
+        }
+        return left.coerceAtMost(area[2] - w).coerceAtLeast(area[0]) to (tipY - h).coerceAtMost(area[3] - h).coerceAtLeast(area[1])
     }
 
     /** The zoom a pinch is held in. */

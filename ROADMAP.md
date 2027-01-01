@@ -999,13 +999,14 @@ Each says what a check would look at. Take one off the list when it has been see
   turn text and the narrow-map text (#851, #1090); the guidance fix feed (`GuidanceFix`); a
   complete route number in the pill on a narrow map; and the gray route ending at the arrow on a
   road driven twice.
-- The road pill under the arrow on a short car screen (#993, SPEC 10.6, `CarLiveMath.puckRowY`,
-  `pillUnderBottom`): the arrow rises a little in a drive and the pill drops toward the bottom
-  edge. Seen on Gearslip's car preview on an emulator, on the simulated Davis to Sacramento drive
-  in town and on I-80, live map and snapshots: under the arrow at 800 by 480 and 160 dpi and at
-  1920 by 720 and 240 dpi, where it had sat beside it, and unchanged at 1280 by 720 and 160 dpi
-  and 720 by 825 and 120 dpi. Not yet seen on the Desktop Head Unit or a real head unit, with
-  the Large or XL arrow or a 3D icon, by day, or through a turn where the tilt flattens.
+- The road pill under the arrow on the car screen (#993, SPEC 10.6, `CarLiveMath.puckRowY`,
+  `pillUnderArrow`): it hangs from the arrow's place in the visible area at every size, and the arrow
+  rises a little on a short screen to leave it room. Unit-tested at the sizes below and on a tall
+  map. The short-screen row was seen on Gearslip's car preview on an emulator, on the simulated
+  Davis to Sacramento drive in town and on I-80, live map and snapshots, at 800 by 480 and 160 dpi
+  and at 1920 by 720 and 240 dpi. Look at a tall screen, a host whose stable area is narrower than
+  the visible one, a pan and back, the overview and back, north-up, the road ahead bar with a long
+  name, the Large or XL arrow and a 3D icon.
 - The "Connected to your car" location service (#1099, `NavServiceMode`): under AARE or Gearslip
   with the phone locked, and on Android 10. The Desktop Head Unit cannot show the bug, since
   Google's Android Auto passes its own location access.
@@ -1060,6 +1061,10 @@ Each says what a check would look at. Take one off the list when it has been see
   `CarLiveMath.cornerArea`): the credit out from under Gearslip's trip card, the badge and pill
   moved up off the credit. Seen in Gearslip's car preview on an emulator with its cards on the
   left. Not seen with Gearslip's cards along the bottom, on Android Auto, or on a real head unit.
+- The turn bubble on the car map (`CarTurnBubble`, SPEC 10.6): its place and the callout's rules are
+  unit-tested. Look at a turn with a light, with a stop sign and with neither, a left turn near the
+  right edge, a long name on a narrow map, a roundabout's exit, day and night, the live map and
+  snapshots, and the frame rate through a town with the bubble on screen.
 - The car map's frame cap dial (`carFrameCap`, SPEC 11.5), unset by default: whether 30 makes a
   drive through Gearslip over Wi-Fi smooth on a real head unit, and whether a cap in step with
   the encoder needs more than the cap. Checked on an emulator only: the log's cap and the frame

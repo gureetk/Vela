@@ -264,7 +264,7 @@ internal fun navLabelExcludeOf(maneuvers: List<app.vela.core.model.Maneuver>?, s
 
 /** The street a turn maneuver enters, named the way the bubble shows it, or null when the
  *  maneuver is not a turn or names no street. */
-private fun turnCalloutRoadOf(m: app.vela.core.model.Maneuver?): String? =
+internal fun turnCalloutRoadOf(m: app.vela.core.model.Maneuver?): String? =
     if (m == null || m.type !in TURN_CALLOUT_TYPES) null
     else m.road?.takeIf { it.isNotBlank() } ?: m.ref?.takeIf { it.isNotBlank() }
 private const val CHOOSER_BODY_MIN_DP = 120f
