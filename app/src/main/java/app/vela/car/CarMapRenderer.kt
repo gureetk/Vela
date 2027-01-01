@@ -297,14 +297,17 @@ class CarMapRenderer(
         const val CREDIT_PX = 18f
         const val DOT_R = 9f
         /** The road pill at overlay scale 1: its height, its bottom margin level with the speed
-         *  badge, the bottom margin a drive's arrow row leaves it under the arrow, the least bottom
-         *  margin it drops to under an arrow drawn a little below that row, and its clearance from
-         *  the arrow and the credit. */
+         *  badge when it is not under the arrow, the bottom margin a drive's arrow row leaves it
+         *  under the arrow, the least bottom margin it takes there, and its clearance from the
+         *  arrow, the credit, the speed corner and the road-ahead bar. */
         const val PILL_H = 46f
         const val PILL_LEVEL = 33f
         const val PILL_LOW = 10f
         const val PILL_MIN = 4f
         const val PILL_GAP = 8f
+        /** The top of the speed badge and limit sign above the corner area's bottom, at glance scale
+         *  1: the badge's 92 over its margin of 33 ([drawSpeed]). */
+        const val SPEED_TOP = 125f
         /** The next limit change beside the limit sign at overlay scale 1: its gap, the smaller sign
          *  and the distance pill under it. */
         const val UPCOMING_W = 72f
@@ -2510,15 +2513,28 @@ class CarMapRenderer(
     private val roadText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     private val roadPillRect = RectF()
 
-    /** The road you are on, in a pill centered on the bottom of [safeArea], level with the speed
-     *  badge and under the arrow, as Google's car map and the phone's pill name it ([CarRoadName]).
-     *  The turn card names the next turn. Off with the phone's "Road name" set to off. A long name
-     *  is cut to the room between the speed corner and its mirror on the left. A route number can
-     *  extend into that mirror to stay whole. Where the pill would touch the arrow's square (a
-     *  short screen, the arrow low and centered), it drops to clear it, down to [PILL_MIN] off the
-     *  bottom; in a drive the arrow's row leaves it [PILL_LOW] ([puckRowY]). Where it still does
-     *  not fit and would touch the drawn arrow, it moves to the side of the arrow with more room,
-     *  cut to fit there, and is left out when neither side has room for a short name. */
+    /** Where the following view keeps the arrow: the point of [framingArea] [cameraFor] puts it at.
+     *  The arrow itself is drawn on the route's line, a few pixels off it. Null while the view does
+     *  not follow the car (a pan, the overview, a framed preview). */
+    private fun arrowSpot(): PointF? {
+        if (!following || overview || previewRoute != null) return null
+        val area = framingArea()
+        return PointF(area.exactCenterX(), if (headingUp()) puckRowY(area).toFloat() else area.exactCenterY())
+    }
+
+    /** The road you are on, in a pill hanging under the arrow, as Google's car map and the phone's
+     *  pill name it ([CarRoadName]). The turn card names the next turn. Off with the phone's "Road
+     *  name" set to off. It is centered on the arrow's place in the view ([arrowSpot]), just under
+     *  the arrow's square, so it goes where the host's areas put the arrow and holds still while the
+     *  tilt eases. A long name is cut to the room each side of the arrow, which stops at the speed
+     *  corner where the pill's row reaches it and at the road-ahead bar. A route number can leave
+     *  the arrow's column to stay whole. In a drive the arrow's row leaves the pill [PILL_LOW] off
+     *  the bottom ([puckRowY]).
+     *
+     *  With no place under the arrow (the view does not follow the car, the map is too short, the
+     *  credit is in the way) it is centered on the bottom of [safeArea], level with the speed badge.
+     *  Where it would touch the arrow there, it moves to the side of the arrow with more room, cut to
+     *  fit, and is left out when neither side has room for a short name. */
     private fun drawRoadName(canvas: Canvas) {
         if (app.vela.ui.RoadLabel.mode.value == app.vela.ui.RoadLabel.OFF) return
         val ns = navSession.state.value
@@ -2534,43 +2550,49 @@ class CarMapRenderer(
         val limit = speedLimitKmh?.let { (if (imperial) it / 1.609344 else it).roundToInt() }?.takeIf { it > 0 }
         val upcoming = app.vela.ui.SpeedDisplay.on.value && upcomingShown(limit, imperial) != null
         val reserve = (227f + if (upcoming) UPCOMING_W else 0f) * glanceScale()
-        val room = vis.width() - 2f * reserve - 2f * padX
-        if (room < 60f * k) return
         val minX = vis.left + 27f * k
         val maxX = vis.right - reserve
         fun fit(nameRoom: Float, refRoom: Float) = road.fit(nameRoom, refRoom, roadText::measureText) {
             android.text.TextUtils.ellipsize(road.text, roadText, nameRoom, android.text.TextUtils.TruncateAt.END).toString()
         }
+        val h = PILL_H * k
+        val gap = PILL_GAP * k
+        val hung = arrowSpot()?.let { at ->
+            val half = puckPx() / 2f
+            val top = at.y + half + gap
+            val left = if (routeBarBox.isEmpty || routeBarBox.top > top + h || routeBarBox.bottom < top) minX else maxOf(minX, routeBarBox.right + gap)
+            CarLiveMath.pillUnderArrow(
+                at.x, at.y, half, gap, h, vis.bottom - PILL_MIN * k,
+                left, vis.right - 27f * k, maxX, vis.bottom - SPEED_TOP * glanceScale(),
+            )
+        }
+        if (hung != null && hung.width - 2f * padX >= 60f * k) {
+            val text = fit(hung.width - 2f * padX, hung.maxX - hung.minX - 2f * padX)
+            if (text != null) {
+                val w = roadText.measureText(text) + 2f * padX
+                val cx = hung.centerX.coerceAtMost(hung.maxX - w / 2f).coerceAtLeast(hung.minX + w / 2f)
+                roadPillRect.set(cx - w / 2f, hung.bottom - h, cx + w / 2f, hung.bottom)
+                val clear = CarLiveMath.clearOfCredit(roadPillRect.left, roadPillRect.top, roadPillRect.right, roadPillRect.bottom, placeCredit(), gap)
+                if (clear >= hung.bottom) { drawRoadPill(canvas, text); return }
+            }
+        }
+        val room = vis.width() - 2f * reserve - 2f * padX
+        if (room < 60f * k) return
         var text = fit(room, maxX - minX - 2f * padX) ?: return
         var w = roadText.measureText(text) + 2f * padX
-        val h = PILL_H * k
         var cx = minOf(vis.exactCenterX(), maxX - w / 2f)
-        var bottom = vis.bottom - PILL_LEVEL * k
+        val bottom = vis.bottom - PILL_LEVEL * k
         roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
-        val gap = PILL_GAP * k
         val drawnClear = RectF(puckBox.left - gap, puckBox.top - gap, puckBox.right + gap, puckBox.bottom + gap)
-        // The arrow's square: the flat arrow's box at any tilt, and a 3D model's own box. Tested
-        // against it, the pill keeps one place while the tilt eases.
-        val half = puckBox.width() / 2f
-        val squareClear = RectF(drawnClear.left, puckBox.centerY() - half - gap, drawnClear.right, puckBox.centerY() + half + gap)
-        if (puckDrawn && RectF.intersects(roadPillRect, squareClear)) {
-            // Under the arrow, unless the credit would push it back up onto it.
-            val under = CarLiveMath.pillUnderBottom(puckBox.centerY(), half, gap, h, bottom, vis.bottom - PILL_MIN * k)
-            val underFits = !under.isNaN() &&
-                CarLiveMath.clearOfCredit(roadPillRect.left, under - h, roadPillRect.right, under, placeCredit(), gap) >= under
-            if (underFits) {
-                bottom = under
-                roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
-            } else if (RectF.intersects(roadPillRect, drawnClear)) {
-                val leftRoom = puckBox.left - gap - minX
-                val rightRoom = maxX - (puckBox.right + gap)
-                val sideRoom = maxOf(leftRoom, rightRoom) - 2f * padX
-                if (sideRoom < 60f * k) return
-                text = fit(sideRoom, sideRoom) ?: return
-                w = roadText.measureText(text) + 2f * padX
-                cx = if (leftRoom >= rightRoom) puckBox.left - gap - w / 2f else puckBox.right + gap + w / 2f
-                roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
-            }
+        if (puckDrawn && RectF.intersects(roadPillRect, drawnClear)) {
+            val leftRoom = puckBox.left - gap - minX
+            val rightRoom = maxX - (puckBox.right + gap)
+            val sideRoom = maxOf(leftRoom, rightRoom) - 2f * padX
+            if (sideRoom < 60f * k) return
+            text = fit(sideRoom, sideRoom) ?: return
+            w = roadText.measureText(text) + 2f * padX
+            cx = if (leftRoom >= rightRoom) puckBox.left - gap - w / 2f else puckBox.right + gap + w / 2f
+            roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
         }
         // Up off the credit, which is drawn last in the bottom left; left out if that puts it on the arrow.
         val lifted = CarLiveMath.clearOfCredit(roadPillRect.left, roadPillRect.top, roadPillRect.right, roadPillRect.bottom, placeCredit(), gap)
@@ -2578,6 +2600,12 @@ class CarMapRenderer(
             roadPillRect.set(roadPillRect.left, lifted - h, roadPillRect.right, lifted)
             if (puckDrawn && RectF.intersects(roadPillRect, drawnClear)) return
         }
+        drawRoadPill(canvas, text)
+    }
+
+    /** The pill at [roadPillRect] with [text] in its middle. */
+    private fun drawRoadPill(canvas: Canvas, text: String) {
+        val h = roadPillRect.height()
         val night = isNight()
         roadPill.color = if (night) ROAD_PILL_NIGHT else Color.WHITE
         roadPillEdge.color = if (night) ROAD_EDGE_NIGHT else ROAD_EDGE_DAY
@@ -2585,7 +2613,7 @@ class CarMapRenderer(
         canvas.drawRoundRect(roadPillRect, h / 2f, h / 2f, roadPill)
         canvas.drawRoundRect(roadPillRect, h / 2f, h / 2f, roadPillEdge)
         val fm = roadText.fontMetrics
-        canvas.drawText(text, cx, roadPillRect.centerY() - (fm.ascent + fm.descent) / 2f, roadText)
+        canvas.drawText(text, roadPillRect.centerX(), roadPillRect.centerY() - (fm.ascent + fm.descent) / 2f, roadText)
     }
 
     /** Center the camera on [route] and pick a zoom that fits its bounding box (preview screen). */
@@ -2997,9 +3025,14 @@ class CarMapRenderer(
     /** The road-ahead bar during a drive, with "Road ahead bar" and its car switch on, out of the
      *  overview: on the snapshots and over the live map alike. */
     private fun drawRouteBarIfOn(canvas: Canvas, state: NavSession.State) {
+        routeBarBox.setEmpty()
         if (!state.navigating || overview || !app.vela.ui.RouteBarPref.carOn.value) return
         runCatching { drawRouteBar(canvas) }
     }
+
+    /** Where this frame's road-ahead bar was drawn, badges included, empty with none: the road pill
+     *  keeps clear of it. */
+    private val routeBarBox = RectF()
 
     /** The road-ahead bar along the left edge of the corner area: traffic congestion bands, traffic
      *  lights and stop signs on the track, and round icon badges for cameras, rail crossings, humps
@@ -3036,6 +3069,7 @@ class CarMapRenderer(
         val (topY, botY) = CarFraming.routeBarBounds(vis.top.toFloat(), vis.bottom.toFloat(), k) ?: return
         val trackCx = leftX + trackColW * 0.5f
         val badgeCx = leftX + trackColW + 3f * k + badgeR
+        routeBarBox.set(leftX, topY, badgeCx + badgeR, botY)
 
         val labelOffset = if (model.reachesDestination) 0f else 22f * k
         val trackTop = topY + labelOffset + badgeR

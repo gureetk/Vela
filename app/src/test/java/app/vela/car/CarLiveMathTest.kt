@@ -364,35 +364,66 @@ class CarLiveMathTest {
         assertEquals(420 - pillRoom(k), CarLiveMath.puckRowY(20.0, 432.0, 420.0, pillRoom(k)), 1e-9)
     }
 
-    @Test fun `the pill sits level with the badge, drops under a low arrow, and gives up where it cannot clear it`() {
-        // Level: the arrow's square ends at 340, and the pill's top at 372 leaves the gap.
-        assertEquals(400f, CarLiveMath.pillUnderBottom(310f, 30f, 5f, 28f, 400f, 416f), 0f)
-        // Lower, just under the square.
-        assertEquals(410f, CarLiveMath.pillUnderBottom(347f, 30f, 5f, 28f, 400f, 416f), 1e-4f)
-        // Down to the low edge and no further.
-        assertEquals(416f, CarLiveMath.pillUnderBottom(353f, 30f, 5f, 28f, 400f, 416f), 1e-4f)
-        assertTrue(CarLiveMath.pillUnderBottom(354f, 30f, 5f, 28f, 400f, 416f).isNaN())
+    /** The pill's place on a map [w] by [visBottom] px, all of it visible, in a drive: the
+     *  renderer's sizes at scale [k], the arrow at its row. */
+    private fun hung(w: Int, visBottom: Double, k: Float, arrowX: Float = w / 2f, left: Float = 0f): CarLiveMath.PillSpot? {
+        val half = Math.round(CarMapRenderer.PUCK_PX * k) / 2f
+        val row = CarLiveMath.puckRowY(0.0, visBottom, visBottom, pillRoom(k)).toFloat()
+        val b = visBottom.toFloat()
+        return CarLiveMath.pillUnderArrow(
+            arrowX, row, half, CarMapRenderer.PILL_GAP * k, CarMapRenderer.PILL_H * k, b - CarMapRenderer.PILL_MIN * k,
+            left + 27f * k, w - 27f * k, w - 227f * k, b - CarMapRenderer.SPEED_TOP * k,
+        )
     }
 
-    @Test fun `in a drive the road pill goes under the arrow at the four checked car sizes`() {
+    @Test fun `the pill hangs just under the arrow, on its column`() {
+        // The arrow's square ends at 340: 5 px of gap and a 28 px pill.
+        val at = CarLiveMath.pillUnderArrow(300f, 310f, 30f, 5f, 28f, 416f, 10f, 590f, 460f, 340f)!!
+        assertEquals(300f, at.centerX, 0f)
+        assertEquals(373f, at.bottom, 1e-4f)
+        // Down to the low edge and no further.
+        assertEquals(416f, CarLiveMath.pillUnderArrow(300f, 353f, 30f, 5f, 28f, 416f, 10f, 590f, 460f, 340f)!!.bottom, 1e-4f)
+        assertEquals(null, CarLiveMath.pillUnderArrow(300f, 354f, 30f, 5f, 28f, 416f, 10f, 590f, 460f, 340f))
+        // No room on the arrow's column.
+        assertEquals(null, CarLiveMath.pillUnderArrow(5f, 310f, 30f, 5f, 28f, 416f, 10f, 590f, 460f, 340f))
+    }
+
+    @Test fun `the pill stops at the speed corner only where its row reaches it`() {
+        // The row ends at 373, above a corner that starts at 400: the whole width is free.
+        val above = CarLiveMath.pillUnderArrow(300f, 310f, 30f, 5f, 28f, 900f, 10f, 590f, 460f, 400f)!!
+        assertEquals(590f, above.maxX, 0f)
+        assertEquals(2f * 290f, above.width, 1e-3f)
+        val beside = CarLiveMath.pillUnderArrow(300f, 310f, 30f, 5f, 28f, 900f, 10f, 590f, 460f, 370f)!!
+        assertEquals(460f, beside.maxX, 0f)
+        assertEquals(2f * 160f, beside.width, 1e-3f)
+    }
+
+    @Test fun `in a drive the road pill goes under the arrow at the checked car sizes`() {
         // Gearslip's visible areas on its preview: 800 by 480 at 160 dpi, 1280 by 720 at 160,
         // 1920 by 720 at 240 and 720 by 825 at 120, each with the arrow centered over the pill.
         for ((size, visBottom) in listOf(Triple(800, 480, 160) to 412.0, Triple(1280, 720, 160) to 652.0, Triple(1920, 720, 240) to 618.0, Triple(720, 825, 120) to 773.0)) {
             val k = CarScale.of(size.first, size.second, size.third)
-            val half = Math.round(CarMapRenderer.PUCK_PX * k) / 2f
-            val row = CarLiveMath.puckRowY(0.0, visBottom, visBottom, pillRoom(k)).toFloat()
-            val bottom = CarLiveMath.pillUnderBottom(
-                row, half, CarMapRenderer.PILL_GAP * k, CarMapRenderer.PILL_H * k,
-                visBottom.toFloat() - CarMapRenderer.PILL_LEVEL * k, visBottom.toFloat() - CarMapRenderer.PILL_MIN * k,
-            )
-            assertFalse("$size: no room under the arrow", bottom.isNaN())
-            // An arrow drawn a pixel below its row keeps the pill under it.
-            val drift = CarLiveMath.pillUnderBottom(
-                row + 1f, half, CarMapRenderer.PILL_GAP * k, CarMapRenderer.PILL_H * k,
-                visBottom.toFloat() - CarMapRenderer.PILL_LEVEL * k, visBottom.toFloat() - CarMapRenderer.PILL_MIN * k,
-            )
-            assertFalse("$size: a pixel of drift moved the pill", drift.isNaN())
+            val at = hung(size.first, visBottom, k)
+            assertTrue("$size: no room under the arrow", at != null)
+            assertEquals("$size", size.first / 2f, at!!.centerX, 0f)
         }
+    }
+
+    @Test fun `on a tall map the pill stays with the arrow instead of the bottom edge`() {
+        val k = CarScale.of(1000, 1600, 160)
+        val at = hung(1000, 1600.0, k)!!
+        // The arrow is at 0.86 of the way down; level with the speed badge was 1580.
+        val row = 1600f * CarMapRenderer.PUCK_DOWN.toFloat()
+        assertTrue(at.bottom - row < 70f)
+        // Clear of the speed corner, so a long name has the map's width.
+        assertEquals(1000f - 27f * k, at.maxX, 1e-3f)
+    }
+
+    @Test fun `the pill follows an arrow that is off the middle`() {
+        val k = CarScale.of(1000, 1600, 160)
+        val at = hung(1000, 1600.0, k, arrowX = 600f)!!
+        assertEquals(600f, at.centerX, 0f)
+        assertEquals(2f * (at.maxX - 600f), at.width, 1e-3f)
     }
 
     @Test fun `a piece on the credit moves up off it, and one clear of it stays`() {

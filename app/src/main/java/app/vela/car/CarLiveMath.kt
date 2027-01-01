@@ -100,15 +100,27 @@ internal object CarLiveMath {
         }
     }
 
+    /** Where the road pill hangs under the arrow ([pillUnderArrow]): its middle and its bottom, and
+     *  how far it may reach to either side. */
+    data class PillSpot(val centerX: Float, val bottom: Float, val minX: Float, val maxX: Float) {
+        /** The widest a pill centered on the arrow can be. */
+        val width: Float get() = 2f * minOf(centerX - minX, maxX - centerX)
+    }
+
     /**
-     * The road pill's bottom when it sits under the arrow: [levelBottom], level with the speed
-     * badge, when that leaves [gap] under the arrow's square (centered on [arrowY], [arrowHalf]
-     * each way), else lower, just clear of it. NaN when a pill [pillH] tall would have to go below
-     * [lowBottom] to clear it.
+     * The road pill's place under the arrow, whose middle the following view keeps at ([arrowX],
+     * [arrowY]): [pillH] tall, [gap] under the arrow's square ([arrowHalf] each way), on the arrow's
+     * column. It may reach from [minX] to [openX], or only to [cornerX] where its row comes within
+     * [gap] of the speed corner, whose top is [cornerTop]. Null when it would go below [lowBottom],
+     * or when the arrow's column is not between its limits.
      */
-    fun pillUnderBottom(arrowY: Float, arrowHalf: Float, gap: Float, pillH: Float, levelBottom: Float, lowBottom: Float): Float {
-        val bottom = maxOf(levelBottom, arrowY + arrowHalf + gap + pillH)
-        return if (bottom <= lowBottom) bottom else Float.NaN
+    fun pillUnderArrow(
+        arrowX: Float, arrowY: Float, arrowHalf: Float, gap: Float, pillH: Float, lowBottom: Float,
+        minX: Float, openX: Float, cornerX: Float, cornerTop: Float,
+    ): PillSpot? {
+        val bottom = arrowY + arrowHalf + gap + pillH
+        val maxX = if (bottom > cornerTop - gap) cornerX else openX
+        return if (bottom > lowBottom || arrowX <= minX || arrowX >= maxX) null else PillSpot(arrowX, bottom, minX, maxX)
     }
 
     /** The zoom a pinch is held in. */

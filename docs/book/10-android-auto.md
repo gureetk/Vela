@@ -421,7 +421,8 @@ pill and the credit go in the part of the stable area that is visible now. The s
 them off the map buttons, which on a tall screen stack over a corner of the visible area; the
 visible part of it keeps them off a host's cards, since Gearslip keeps its card column inside
 the stable area. The credit goes in the bottom left and is drawn last, and the badge and the pill
-move up off it.
+move up off it. In a view that follows the car the pill leaves that corner and hangs under the
+arrow, wherever the visible area puts it.
 
 What Vela draws over the map (the arrow, the road pill, the limit sign and speed badge, the
 result pins and destination, the time bubbles, the light and stop-sign glyphs and the credit)
@@ -660,11 +661,13 @@ session's place list is not allowed on that display and crashes the app there.
   at 75 mph). The turn after it shows as "then" only by the phone's rule (`thenShown`): it follows
   within 500 m of the first turn, and the first turn is inside the lane distance above. After a roundabout it is the turn
   past the roundabout's own exit step, which would read as a second roundabout. The road you are
-  on is a pill at the bottom of the car map, under the arrow, by the phone pill's rule; Google's
-  car screen names the road under its car the same way. It sits level with the speed badge where
-  the arrow leaves room, and on a short screen drops toward the bottom edge while the arrow rises
-  a little. Only where that still does not fit (a map under about 340 px tall at 160 dpi with the
-  normal arrow, more with a larger one) does it move to the side of the arrow with more room. On a narrow map the pill makes room for
+  on is a pill that hangs just under the arrow, by the phone pill's rule; Google's car screen names
+  the road under its car the same way. It follows the arrow's place in the visible area, so on a
+  tall map, or one whose cards push the arrow aside, the name stays with the arrow. On a short
+  screen the arrow rises a little to leave it room. While you look around the map, and in the
+  overview, it sits at the bottom of the map, level with the speed badge. Only where it does not fit
+  under the arrow (a map under about 340 px tall at 160 dpi with the normal arrow, more with a
+  larger one) does it move to the side of the arrow with more room. On a narrow map the pill makes room for
   a whole route number or leaves it out ([SPEC section 10.6](../../SPEC.md#106-android-auto)).
   Road names on the card are abbreviated as on the phone's pill ("Rhode Island Ave NE"); "Road numbers first" applies here too.
   A street in a script the app's language cannot read shows its Latin name on the card, the "then"
